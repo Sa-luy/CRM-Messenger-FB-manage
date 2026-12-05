@@ -18,7 +18,7 @@ export function requestNotifyPermission() {
 export function notify(title: string, body: string, onClick?: () => void) {
   beep();
   if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
-  const n = new Notification(title, { body, tag: title });
+  const n = new Notification(title, { body, tag: title, icon: '/icon-192.png' });
   n.onclick = () => { window.focus(); onClick?.(); n.close(); };
 }
 
@@ -26,6 +26,6 @@ export function notify(title: string, body: string, onClick?: () => void) {
 export function notifyUrgent(title: string, body: string) {
   [0, 250, 500].forEach((ms) => setTimeout(beep, ms));
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const n = new Notification(title, { body, tag: `alert:${title}`, requireInteraction: true });
+  const n = new Notification(title, { body, tag: `alert:${title}`, requireInteraction: true, icon: '/icon-192.png' });
   n.onclick = () => { window.focus(); n.close(); };
 }
