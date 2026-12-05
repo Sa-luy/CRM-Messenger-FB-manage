@@ -1,0 +1,111 @@
+// FR-1.8 smoke test: Facebook comments → auto private reply (opens a linked DM with the post / ad), public reply,
+// auto-hide, manual hide / reply. A fake Graph API runs on :3998.
+// Usage: start the server with FB_APP_SECRET=test GRAPH_BASE_URL=http://localhost:3998, then:
+//   node scripts/comments-smoke.mjs [baseUrl] [sqlitePath]
+import { createHmac, createCipheriv, randomBytes, randomUUID } from 'crypto';
+import { createServer } from 'http';
+import Database from 'better-sqlite3';
+
+const BASE = process.argv[2] ?? 'http://localhost:3999';
+const DB = process.argv[3] ?? './data/smoke.sqlite';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ok = (cond, msg) => { console.log(`${cond ? '✔' : '✘'} ${msg}`); if (!cond) process.exitCode = 1; };
+
+// ---- fake Graph API ----
+const calls = [];
+const graph = createServer(async (req, res) => {
+  let body = '';
+  for await (const c of req) body += c;
+  const u = new URL(req.url, 'http://x');
+  const path = u.pathname.replace(/^\/v[\d.]+\//, '');
+  const json = body ? JSON.parse(body) : {};
+  calls.push({ method: req.method, path, json });
+  let out = {};
+  if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id) out = { recipient_id: 'PSID_C1', message_id: `m_priv_${calls.length}` };
+  else if (req.method === 'POST' && path.endsWith('/comments')) out = { id: `${path.split('/')[0]}_reply` };
+  else if (req.method === 'POST') out = { success: true };
+  else if (path === 'PAGE1_POST1') out = { message: 'Combo điện mặt trời 10kWh — giảm 20% tháng này', permalink_url: 'https://www.facebook.com/PAGE1/posts/POST1', is_published: false };
+  else if (path.endsWith('/picture')) out = { data: { is_silhouette: true } };
+  else if (path === 'PSID_C1') out = { name: 'Khách Bình Luận' };
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(out));
+});
+await new Promise((r) => graph.listen(3998, r));
+
+async function call(path, { token, method = 'GET', json } = {}) {
+  const res = await fetch(BASE + '/api' + path, {
+    method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) },
+    body: json ? JSON.stringify(json) : undefined,
+  });
+  const t = await res.text();
+  try { return { status: res.status, body: JSON.parse(t) }; } catch { return { status: res.status, body: t }; }
+}
+function feed(value) {
+  const body = JSON.stringify({ object: 'page', entry: [{ id: 'PAGE1', time: Date.now(), changes: [{ field: 'feed', value: { item: 'comment', post_id: 'PAGE1_POST1', created_time: Math.floor(Date.now() / 1000), ...value } }] }] });
+  return fetch(BASE + '/api/webhooks/facebook', {
+    method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', 'test').update(body).digest('hex') },
+  });
+}
+async function until(fn, ms = 8000) { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(250); } return v; }
+
+const key = Buffer.from(process.env.ENCRYPTION_KEY, 'base64');
+const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', key, iv);
+const enc = Buffer.concat([c.update('FAKE_TOKEN', 'utf8'), c.final()]);
+new Database(DB).prepare(`INSERT OR IGNORE INTO pages (id, channel, externalId, name, accessTokenEnc, isActive, createdAt) VALUES (?, 'MESSENGER', 'PAGE1', 'GS Power', ?, 1, datetime('now'))`)
+  .run(randomUUID(), [iv, c.getAuthTag(), enc].map((b) => b.toString('base64')).join('.'));
+const admin = (await call('/auth/login', { method: 'POST', json: { email: 'admin@example.com', password: 'admin123' } })).body.token;
+
+// 1) first comment → thread + private reply (DM linked to comment and ad post) + public reply
+await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C1', from: { id: 'U1', name: 'Nguyễn Văn Bình' }, message: 'Combo này giá bao nhiêu vậy shop?' });
+const thread = await until(async () => (await call('/conversations?tab=fb_comments', { token: admin })).body.items?.[0]);
+ok(thread?.type === 'COMMENT' && thread.post?.isAd && thread.post.text?.includes('10kWh'), 'comment thread created with its post (ad)');
+const dmId = await until(async () => (await call(`/conversations/${thread.id}`, { token: admin })).body.linkedConversationId);
+ok(!!dmId, 'private reply opened a linked Messenger conversation');
+const priv = calls.find((x) => x.path === 'PAGE1/messages' && x.json.recipient?.comment_id === 'PAGE1_POST1_C1');
+ok(priv?.json.message.text.includes('Nguyễn Văn Bình'), 'private message sent to the comment with the name filled in');
+const dm = (await call(`/conversations/${dmId}`, { token: admin })).body;
+ok(dm.type === 'DM' && dm.origin?.text?.includes('giá bao nhiêu') && dm.post?.isAd, 'DM keeps the comment and the ad post');
+ok(dm.labels.some((l) => l.name === 'Trả lời quảng cáo'), 'DM from an ad comment gets the ad label');
+const dmMsgs = (await call(`/conversations/${dmId}/messages`, { token: admin })).body;
+ok(dmMsgs.some((m) => m.direction === 'SYSTEM' && m.text.includes('bình luận bài quảng cáo')) && dmMsgs.some((m) => m.direction === 'OUT' && m.senderType === 'BOT'), 'DM shows the comment note and our private message');
+ok(calls.some((x) => x.path === 'PAGE1_POST1_C1/comments'), 'public reply posted under the comment');
+
+// 2) customer's message arrives in that DM (same PSID) → same conversation
+const mid = 'm_cust_' + Date.now();
+const wb = JSON.stringify({ object: 'page', entry: [{ id: 'PAGE1', time: Date.now(), messaging: [{ sender: { id: 'PSID_C1' }, recipient: { id: 'PAGE1' }, timestamp: Date.now(), message: { mid, text: 'Mình ở Đông Hà' } }] }] });
+await fetch(BASE + '/api/webhooks/facebook', { method: 'POST', body: wb, headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', 'test').update(wb).digest('hex') } });
+ok(!!(await until(async () => (await call(`/conversations/${dmId}/messages`, { token: admin })).body.some?.((m) => m.externalId === mid))), "customer's reply lands in the linked DM");
+
+// 3) second comment with a phone → hidden, no second private message / public reply
+const before = calls.length;
+await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C2', from: { id: 'U1', name: 'Nguyễn Văn Bình' }, message: 'gọi mình 0912 345 678 nhé' });
+const hiddenMsg = await until(async () => (await call(`/conversations/${thread.id}/messages`, { token: admin })).body.find?.((m) => m.externalId === 'PAGE1_POST1_C2' && m.hidden));
+ok(!!hiddenMsg, 'comment with a phone number hidden automatically');
+const later = calls.slice(before);
+ok(!later.some((x) => x.path === 'PAGE1/messages' && x.json.recipient?.comment_id) && !later.some((x) => x.path.endsWith('/comments')), 'no second private / public reply for the same commenter and post');
+
+// 4) the page's own reply comes back through the webhook → not duplicated
+await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C1_reply', parent_id: 'PAGE1_POST1_C1', from: { id: 'PAGE1', name: 'GS Power' }, message: 'x' });
+await sleep(800);
+const msgs = (await call(`/conversations/${thread.id}/messages`, { token: admin })).body;
+ok(msgs.filter((m) => m.externalId === 'PAGE1_POST1_C1_reply').length === 1, "page's own reply not duplicated by its webhook");
+
+// 5) manual: unhide, reply from the composer, private reply refused twice
+const r1 = await call(`/conversations/${thread.id}/comments/${hiddenMsg.id}/hide`, { token: admin, method: 'POST', json: { hidden: false } });
+ok(r1.body.hidden === false && calls.some((x) => x.path === 'PAGE1_POST1_C2' && x.json.is_hidden === false), 'manual unhide');
+const fd = new FormData(); fd.append('text', 'Dạ shop gọi lại ngay ạ');
+const sent = await fetch(`${BASE}/api/conversations/${thread.id}/messages`, { method: 'POST', body: fd, headers: { Authorization: `Bearer ${admin}` } });
+ok(sent.status < 300 && calls.some((x) => x.path === 'PAGE1_POST1_C2/comments' && x.json.message === 'Dạ shop gọi lại ngay ạ'), 'composer in a comment thread answers the latest comment publicly');
+const c1 = msgs.find((m) => m.externalId === 'PAGE1_POST1_C1');
+const again = await call(`/conversations/${thread.id}/comments/${c1.id}/private-reply`, { token: admin, method: 'POST', json: { text: 'hi' } });
+ok(again.status === 400, 'second private message to the same comment refused (Meta allows one)');
+
+// 6) customer deletes a comment
+await feed({ verb: 'remove', comment_id: 'PAGE1_POST1_C2', from: { id: 'U1' } });
+ok(!!(await until(async () => (await call(`/conversations/${thread.id}/messages`, { token: admin })).body.find?.((m) => m.externalId === 'PAGE1_POST1_C2' && m.deleted))), 'deleted comment marked');
+
+// 7) comment threads are never routed / queued
+const queue = (await call('/conversations?filter=queue', { token: admin })).body.items;
+ok(!queue.some((x) => x.type === 'COMMENT'), 'comment threads are not in the queue');
+
+graph.close();

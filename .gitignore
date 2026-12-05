@@ -1,0 +1,22 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+
+# secrets / local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# runtime data (databases, uploaded media)
+apps/server/data/
+apps/server/storage/
+*.sqlite
+*.sqlite-*
+
+# TLS certificates
+deploy/certs/*
+!deploy/certs/.gitkeep

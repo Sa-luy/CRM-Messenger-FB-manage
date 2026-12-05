@@ -1,0 +1,254 @@
+# 02 — Design: Fanpage Inbox Bot
+
+Truy vết: mỗi mục ghi các `FR-*` mà nó đáp ứng.
+
+## 1. Kiến trúc tổng thể
+
+```
+           Facebook Graph / Webhooks
+                 │        ▲
+     POST webhook│        │ Send API / Profile API
+                 ▼        │
+┌──────────────────────────────────────────────────────────────┐
+│ apps/server  (NestJS, 1 process)                             │
+│                                                              │
+│  channels/facebook ──► ChannelRegistry ──► InboundService ───┼─► EventBus
+│        ▲                                                     │     │
+│        └──────────── OutboundService ◄── MessagesController  │     │
+│                                                              │     ▼
+│  conversations   contacts   media   routing   leads   presence    realtime(Socket.IO)
+│        │            │         │        │        │         │           │
+│        └────────────┴── TypeORM (Postgres | SQLite) ────────┘           │
+│                                       leads ─► LeadPushWorker ─► Internal Lead API
+└──────────────────────────────────────────────────────────────┘          │
+                                                                          ▼
+                                apps/web (React SPA) ◄── WebSocket + REST ─┘
+```
+
+- **Một process** cho Phase 1 (đủ NFR-1). Trạng thái presence ở bộ nhớ + DB; khi scale nhiều process: thêm Redis adapter cho Socket.IO và chuyển `PresenceService` sang Redis (interface đã tách).
+- Giao tiếp giữa module: **gọi service qua DI cho truy vấn**, **phát sự kiện (`@nestjs/event-emitter`) cho tác dụng phụ** → module mới chỉ cần lắng nghe sự kiện (NFR-2).
+
+## 2. Cấu trúc thư mục
+
+```
+apps/server/src
+├── main.ts / app.module.ts
+├── config/               cấu hình typed từ env                       (NFR-3,6.3)
+├── common/               crypto, guards, decorators, events, utils
+├── database/             TypeORM config, entities chung
+├── modules/
+│   ├── auth/             login, JWT strategy, RolesGuard              (FR-3.1)
+│   ├── users/            CRUD agent                                   (FR-6.1)
+│   ├── presence/         trạng thái online/bận, grace timer           (FR-3.2–3.5)
+│   ├── channels/
+│   │   ├── core/         ChannelAdapter interface, registry, types    (FR-9.1)
+│   │   └── facebook/     webhook ctrl, signature, graph client, adapter (FR-1)
+│   ├── pages/            CRUD fanpage, mã hoá token                   (FR-1.1,1.2,1.7,1.8)
+│   ├── conversations/    Conversation, Message, inbound/outbound svc  (FR-2)
+│   ├── media/            tải/lưu file, phục vụ file                   (FR-2.6,2.7)
+│   ├── routing/          engine + strategies + queue                  (FR-4)
+│   ├── leads/            extractors, lead svc, push outbox worker     (FR-5)
+│   ├── labels/  quick-replies/  notes/  settings/  audit/  stats/     (FR-2.8–2.12, 6)
+│   └── realtime/         Socket.IO gateway, push event tới client    (FR-2.15)
+apps/web/src
+├── api/ (REST client, socket)   store/ (zustand)
+├── pages/ Login, Inbox, Leads, Admin(Agents, Pages, Labels, Replies, Settings), Dashboard
+└── components/inbox/ ConversationList, ChatPanel, MessageBubble, Composer, CustomerPanel, LeadForm
+```
+
+## 3. Mô hình dữ liệu
+
+```
+User(id, name, email, passwordHash, role[ADMIN|AGENT], maxConcurrent, isActive,
+     status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl, createdAt)
+
+Page(id, channel[MESSENGER|INSTAGRAM], externalId(page id), name, pictureUrl,
+     accessTokenEnc, isActive, createdAt)
+
+Contact(id, pageId, channel, externalId(PSID), name, avatarUrl, phone?, address?,
+        lastAssigneeId?, createdAt)                            unique(pageId, externalId)
+
+Conversation(id, pageId, contactId, channel, type[DM|COMMENT],
+     status[QUEUED|OPEN|DONE|ARCHIVED|SPAM], assigneeId?, queuedAt?,
+     starred, unreadCount, lastMessageAt, lastMessagePreview, lastMessageFromPage,
+     lastCustomerMessageAt, awaitingReply(bool), adId?, adTitle?, firstResponseAt?,
+     createdAt)
+
+Message(id, conversationId, externalId(mid)?, direction[IN|OUT|SYSTEM],
+     senderType[CUSTOMER|AGENT|BOT|SYSTEM], senderUserId?, text?,
+     attachments(json: [{type,url,mime,name,size}]), status[PENDING|SENT|DELIVERED|READ|FAILED],
+     error?, replyToExternalId?, createdAt)                   unique(externalId)
+
+Label(id, name, color)  ConversationLabel(conversationId, labelId)
+Note(id, conversationId, authorId, text, createdAt)
+QuickReply(id, shortcut, text, createdBy)
+
+LeadExtraction(conversationId PK, phone?, phoneText?, address?, need?, updatedAt)
+Lead(id, conversationId?, contactId?, pageId?, name, phone, address?, need?, note?,
+     source[AUTO|MANUAL], createdById?, pushStatus[PENDING|SENT|FAILED],
+     pushAttempts, nextAttemptAt?, lastError?, externalRef?, createdAt, updatedAt)
+
+Setting(key PK, value json)       AuditLog(id, actorId?, action, entity, entityId, data json, createdAt)
+```
+
+Chỉ mục: `conversation(status, lastMessageAt)`, `conversation(assigneeId, status)`, `message(conversationId, createdAt)`, `lead(phone)`.
+
+## 4. Luồng chính
+
+### 4.1 Nhận tin (FR-1.3–1.6, FR-2.7, FR-2.9)
+1. `FacebookWebhookController.receive` đọc **raw body**, kiểm tra `X-Hub-Signature-256 = sha256=HMAC(appSecret, raw)` bằng `timingSafeEqual` → sai: 403.
+2. Trả 200 ngay; đẩy payload vào `setImmediate` → `FacebookAdapter.parseWebhook()` chuẩn hoá thành `InboundEvent[]`:
+   `{kind: message|echo|read|delivery|referral|postback, pageExternalId, contactExternalId, mid, text, attachments[], referral?, timestamp}`.
+3. `InboundService.handle(event)`:
+   - bỏ qua nếu `mid` đã tồn tại (idempotent);
+   - upsert `Contact` (lần đầu gọi `getProfile` lấy tên + avatar);
+   - lấy hội thoại DM hiện tại của contact (không phải SPAM) hoặc tạo mới;
+   - `MediaService.ingestRemote(url)` tải từng attachment về `storage/` → URL nội bộ `/media/<id>`;
+   - lưu `Message(IN)`, cập nhật `lastMessage*`, `unreadCount++`, `awaitingReply=true`;
+   - nếu có referral quảng cáo → set `adId`, gắn nhãn `ad_reply`;
+   - phát `message.received {conversation, message, isNewConversation}`.
+4. `echo` (tin page gửi từ nơi khác, vd Meta Inbox) → lưu `Message(OUT, senderType=AGENT, senderUserId=null)` nếu chưa có `mid`, để hộp thư đồng bộ.
+5. `read`/`delivery` → cập nhật `status` các tin OUT ≤ watermark, phát `message.status`.
+
+### 4.2 Chia việc (FR-4)
+`RoutingService` lắng nghe:
+
+| Sự kiện | Hành động |
+|---|---|
+| `message.received` khi conv `QUEUED`/`DONE`/chưa có assignee | `assign(conv)` |
+| `presence.available(userId)` (online lại, BUSY→ONLINE) | `drainQueue()` |
+| `conversation.closed` / `conversation.transferred` | `drainQueue()` |
+| `presence.unavailable(userId)` | hẹn `REASSIGN_AFTER_SECONDS` → requeue các conv `awaitingReply` của user nếu họ vẫn chưa quay lại |
+
+`assign(conv)`:
+```
+candidates = presence.availableAgents()          // ONLINE && open < maxConcurrent
+if contact.lastAssigneeId ∈ candidates → chọn người đó           (sticky, FR-4.2)
+else chọn theo strategy (LeastLoadStrategy: min open, rồi min lastAssignedAt)  (FR-4.3)
+nếu rỗng → status=QUEUED, queuedAt=now                           (FR-4.4)
+else → status=OPEN, assigneeId, ghi Message(SYSTEM "Đã giao cho X"), AuditLog,
+       phát conversation.assigned
+```
+`drainQueue()` lặp: lấy conv `QUEUED` theo `queuedAt` tăng dần, gọi `assign` tới khi hết ứng viên.
+Đồng thời: mọi thao tác routing chạy qua **mutex trong process** (`async-mutex`) để không giao 1 conv cho 2 người / vượt `maxConcurrent`.
+
+`RoutingStrategy` interface: `pick(candidates: AgentLoad[], conv): AgentLoad | null`. Đăng ký theo setting `routing.strategy` (`least_load` | `round_robin`).
+
+### 4.2b Điểm nhân viên & chia theo điểm (FR-4.10, FR-10)
+- `modules/scoring`: entity `agent_daily_stats (userId, day, onlineSeconds, replyCount, replySecondsSum)`.
+  - Mỗi 60s: agent đang kết nối với trạng thái `ONLINE`/`BUSY` được +60 `onlineSeconds` cho ngày hiện tại (giờ VN).
+  - `message.created`: tin khách → ghi mốc "chờ trả lời" của hội thoại (nếu chưa có); tin `AGENT` có `senderUserId` → nếu có mốc, cộng `replyCount`/`replySecondsSum` cho agent đó và xoá mốc.
+  - `ScoringService` giữ cache điểm (làm mới mỗi phút + khi gọi API) → `score(userId)` đồng bộ cho routing.
+- `ScoreStrategy.pick`: sort theo `score` giảm dần → `open` tăng dần → `lastAssignedAt` cũ nhất. `RoutingService` gắn `score` vào `AgentLoad` trước khi gọi strategy.
+- API: `GET /api/scoring` (admin) → `[{ userId, score, onlineHours, avgReplySeconds, replies }]`.
+
+### 4.3 Presence (FR-3.2–3.5)
+- `PresenceService` giữ `Map<userId, {sockets:Set, status, graceTimer}>`.
+- Socket connect (JWT trong handshake) → thêm socket; nếu đây là socket đầu và status đã chọn là ONLINE → `presence.available`.
+- Disconnect hết → bắt đầu grace timer `PRESENCE_GRACE_SECONDS` → `OFFLINE` + `presence.unavailable`.
+- Agent đổi trạng thái qua `PATCH /me/status` hoặc socket `presence:set`.
+- `openCount(userId)` = count conv `OPEN` của user (cache, cập nhật theo sự kiện, đồng bộ lại mỗi 60s).
+
+### 4.4 Gửi tin (FR-2.6, FR-2.14)
+`POST /conversations/:id/messages` (multipart: `text?`, `files[]?`)
+1. Kiểm tra quyền (assignee hoặc admin).
+2. Kiểm tra cửa sổ: `now - lastCustomerMessageAt` ≤ 24h → `RESPONSE`; ≤ 7 ngày & setting `messenger.humanAgentTag` → `MESSAGE_TAG/HUMAN_AGENT`; còn lại → 422.
+3. Lưu `Message(OUT, PENDING)`, phát realtime ngay (optimistic).
+4. `OutboundService` → `adapter.sendMessage()`: văn bản qua `/me/messages`; file gửi **multipart `filedata`** với `attachment.type ∈ image|video|audio|file` (theo MIME).
+5. Thành công → lưu `mid`, `SENT`; lỗi → `FAILED` + `error`, cho phép gửi lại.
+6. Đặt `awaitingReply=false`, `firstResponseAt` nếu chưa có, `unreadCount=0`.
+
+### 4.5 Lead (FR-5)
+```
+message.received(text) ──► LeadPipeline
+   ├─ extractors[] (PhoneExtractor, AddressExtractor, NeedExtractor, …plugin)
+   ├─ merge vào LeadExtraction(conversationId)   (chỉ ghi đè trường rỗng; SĐT mới nhất thắng)
+   ├─ phát lead.extraction.updated  → UI cập nhật panel
+   └─ nếu phone && address && need && chưa có lead AUTO cho conv
+          → LeadsService.upsert(source=AUTO)  (dedup theo phone trong LEAD_DEDUP_DAYS)
+          → gắn nhãn "Qualified", Message(SYSTEM "Đã ghi nhận khách hàng tiềm năng")
+          → phát lead.created
+LeadPushWorker: mỗi 10s lấy lead PENDING có nextAttemptAt ≤ now
+   → POST LEAD_API_URL; 2xx → SENT (+externalRef từ response.id nếu có)
+   → lỗi → attempts++, nextAttemptAt = now + 2^attempts * 30s; attempts ≥ 8 → FAILED
+```
+`LeadExtractor` interface: `extract(text, ctx): Partial<{phone, address, need}>`; đăng ký qua token `LEAD_EXTRACTORS` (multi-provider) → thêm AI extractor không đụng pipeline.
+
+### 4.6 Realtime (FR-2.15, FR-2.16)
+Socket.IO namespace `/inbox`, auth JWT. Phòng: `user:<id>`, `admins`, `queue`.
+Server → client: `conversation.upsert`, `message.new`, `message.status`, `conversation.assigned`, `lead.extraction`, `lead.created`, `presence.update`.
+Client → server: `presence:set {status}`, `typing {conversationId}` (→ `sender_action=typing_on`, throttle 5s).
+Quy tắc phát: sự kiện của conv gửi tới `user:<assigneeId>` + `admins` (+ `queue` nếu QUEUED và setting cho phép).
+
+## 5. REST API (tiền tố `/api`)
+
+| Method & path | Mô tả | Quyền |
+|---|---|---|
+| POST `/auth/login` | trả `{token, user}` | public |
+| GET `/me`, PATCH `/me/status` | thông tin, đổi trạng thái | auth |
+| GET/POST/PATCH `/users` | quản lý nhân viên | admin |
+| GET `/presence` | danh sách agent + trạng thái + tải | auth |
+| GET/POST/DELETE `/pages`, POST `/pages/:id/subscribe` | fanpage | admin |
+| GET `/conversations?tab&filter&labelId&assigneeId&q&cursor` | danh sách | auth |
+| GET `/conversations/:id` | chi tiết + contact + labels + extraction + leads | auth |
+| GET `/conversations/:id/messages?before` | phân trang tin | auth |
+| POST `/conversations/:id/messages` | gửi (multipart) | assignee/admin |
+| POST `/conversations/:id/read`, `/unread`, `/star`, `/done`, `/reopen`, `/archive`, `/spam` | thao tác | assignee/admin |
+| POST `/conversations/:id/assign {userId}` | chuyển giao | assignee/admin |
+| POST `/conversations/:id/claim` | nhận từ hàng đợi | auth |
+| PUT `/conversations/:id/labels {labelIds}` | nhãn | assignee/admin |
+| GET/POST `/conversations/:id/notes` | ghi chú | assignee/admin |
+| GET/POST/PATCH/DELETE `/labels`, `/quick-replies` | danh mục | GET auth, ghi admin |
+| GET `/leads?…`, GET `/leads/export.csv`, POST `/leads`, PATCH `/leads/:id`, POST `/leads/:id/push` | lead | auth (agent: lead của mình) |
+| GET/PUT `/settings` | cấu hình | admin |
+| GET `/stats/overview` | dashboard | admin |
+| GET/POST `/webhooks/facebook` | webhook Meta | chữ ký |
+| GET `/media/:file` | file media (token qua query `t=` hoặc header) | auth |
+
+## 6. Bảo mật (NFR-4)
+- Raw body chỉ bật cho route webhook; HMAC so sánh constant-time.
+- Page token mã hoá AES-256-GCM với `ENCRYPTION_KEY` (32 byte base64).
+- `@nestjs/throttler`: 10 lần/phút cho `/auth/login`.
+- Upload: `multer` giới hạn 25MB, whitelist MIME `image/* video/* audio/* application/pdf, office, zip, text/plain`.
+- Media phục vụ qua controller có auth (ký URL ngắn hạn `?t=<jwt>` cho thẻ `<img>/<video>`).
+
+## 7. Internal Lead API (mặc định — chờ xác nhận, xem câu hỏi mở #1)
+```
+POST ${LEAD_API_URL}
+Headers: Content-Type: application/json, ${LEAD_API_AUTH_HEADER}: ${LEAD_API_KEY}
+Body:
+{
+  "source": "facebook_inbox", "method": "AUTO" | "MANUAL",
+  "name": "Nam Tran", "phone": "0912345678", "address": "...", "need": "...",
+  "note": "...", "page": {"id": "...", "name": "..."},
+  "conversation_url": "https://<host>/inbox/<convId>",
+  "ad_id": "...", "agent": {"id": "...", "name": "...", "email": "..."},
+  "created_at": "ISO-8601"
+}
+→ 2xx = thành công; nếu body có "id" sẽ lưu vào externalRef.
+```
+Mapping nằm trong `LeadPushClient.buildPayload()` — đổi schema chỉ sửa 1 hàm.
+
+## 8. Cấu hình (env)
+`PORT, PUBLIC_URL, DB_TYPE(sqlite|postgres), DATABASE_URL, SQLITE_PATH, JWT_SECRET, ENCRYPTION_KEY,
+FB_APP_SECRET, FB_VERIFY_TOKEN, FB_GRAPH_VERSION(v21.0), STORAGE_DIR, PRESENCE_GRACE_SECONDS,
+REASSIGN_AFTER_SECONDS, LEAD_API_URL, LEAD_API_AUTH_HEADER, LEAD_API_KEY, LEAD_DEDUP_DAYS,
+ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu).
+
+## 9. Triển khai (NFR-6)
+- `docker-compose.yml`: `postgres`, `server` (phục vụ luôn build của web dưới `/`), `nginx` (TLS, proxy `/socket.io` với upgrade).
+- Webhook URL đăng ký trong Meta App: `https://<domain>/api/webhooks/facebook`.
+
+## 10. Kiểm thử (NFR-7)
+- `signature.spec.ts`: chữ ký đúng/sai/thiếu.
+- `phone/address/need extractor.spec.ts`: bộ câu tiếng Việt thực tế.
+- `least-load.strategy.spec.ts` + `routing.service.spec.ts`: sticky, hoà, đầy tải, hàng đợi.
+
+## 11. Điểm mở rộng
+| Muốn thêm | Làm gì |
+|---|---|
+| Instagram DM / Zalo OA | thêm `XxxAdapter implements ChannelAdapter`, đăng ký trong `ChannelRegistry`, thêm webhook controller |
+| Bot AI tự trả lời | module mới lắng nghe `message.received`, gọi `OutboundService.send(senderType=BOT)` |
+| Chia việc theo kỹ năng/page | strategy mới implements `RoutingStrategy` |
+| Trích xuất lead bằng AI | provider mới vào `LEAD_EXTRACTORS` |
+| Nhiều server | Redis adapter Socket.IO + `PresenceStore` Redis + khoá phân tán cho routing |

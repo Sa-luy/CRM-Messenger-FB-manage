@@ -1,0 +1,88 @@
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
+import { Repository } from 'typeorm';
+import * as bcrypt from 'bcryptjs';
+import { User, UserRole } from '../../database/entities';
+import { AuditService } from '../audit/audit.service';
+import { AuthService } from '../auth/auth.service';
+import { PresenceService } from '../presence/presence.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Events } from '../../common/events';
+
+export interface UpsertUserInput {
+  name?: string; email?: string; password?: string; role?: UserRole; maxConcurrent?: number; isActive?: boolean; autoAssign?: boolean;
+}
+
+@Injectable()
+export class UsersService implements OnModuleInit {
+  private readonly log = new Logger(UsersService.name);
+  constructor(
+    @InjectRepository(User) private readonly repo: Repository<User>,
+    private readonly config: ConfigService,
+    private readonly audit: AuditService,
+    private readonly auth: AuthService,
+    private readonly presence: PresenceService,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  /** spec: T0.4 — seed first admin */
+  async onModuleInit() {
+    if ((await this.repo.count()) > 0) return;
+    const email = this.config.get<string>('admin.email');
+    const password = this.config.get<string>('admin.password');
+    if (!email || !password) return this.log.warn('No users and ADMIN_EMAIL/ADMIN_PASSWORD not set');
+    await this.create({ name: 'Admin', email, password, role: 'ADMIN' });
+    this.log.log(`Seeded admin ${email}`);
+  }
+
+  list() {
+    return this.repo.find({ order: { createdAt: 'ASC' } });
+  }
+
+  async get(id: string) {
+    const u = await this.repo.findOneBy({ id });
+    if (!u) throw new NotFoundException();
+    return u;
+  }
+
+  async create(input: UpsertUserInput, actorId?: string) {
+    if (!input.email || !input.password || !input.name) throw new BadRequestException('Thiếu tên/email/mật khẩu');
+    if (await this.repo.findOneBy({ email: input.email.toLowerCase() })) throw new BadRequestException('Email đã tồn tại');
+    const u = await this.repo.save(this.repo.create({
+      name: input.name, email: input.email.toLowerCase(), role: input.role ?? 'AGENT',
+      maxConcurrent: input.maxConcurrent ?? 5, isActive: input.isActive ?? true, autoAssign: input.autoAssign ?? null,
+      passwordHash: await bcrypt.hash(input.password, 10),
+    }));
+    await this.audit.log(actorId ?? null, 'user.create', 'user', u.id, { email: u.email, role: u.role });
+    const { passwordHash, ...safe } = u;
+    return safe;
+  }
+
+  async update(id: string, input: UpsertUserInput, actorId: string) {
+    const u = await this.get(id);
+    if (input.name !== undefined) u.name = input.name.trim();
+    if (input.email !== undefined && input.email.toLowerCase() !== u.email) {
+      const email = input.email.trim().toLowerCase();
+      if (await this.repo.createQueryBuilder('x').where('LOWER(x.email) = :e', { e: email }).andWhere('x.id != :id', { id }).getExists())
+        throw new BadRequestException('Email này đã được dùng cho tài khoản khác');
+      u.email = email;
+    }
+    if (input.isActive === false && id === actorId) throw new BadRequestException('Không thể tự khoá tài khoản của mình');
+    if (input.role !== undefined) u.role = input.role;
+    if (input.maxConcurrent !== undefined) u.maxConcurrent = input.maxConcurrent;
+    if (input.isActive !== undefined) u.isActive = input.isActive;
+    if (input.autoAssign !== undefined) u.autoAssign = input.autoAssign;
+    if (input.password) (u as User).passwordHash = await bcrypt.hash(input.password, 10);
+    await this.repo.save(u);
+    if (input.isActive !== undefined) {
+      this.auth.setLocked(id, !input.isActive);
+      if (!input.isActive) { // locked → offline now (its conversations go back to routing) and signed out
+        await this.presence.setStatus(id, 'OFFLINE');
+        this.events.emit(Events.USER_LOCKED, { userId: id });
+      }
+    }
+    await this.audit.log(actorId, 'user.update', 'user', id, { ...input, password: input.password ? '***' : undefined });
+    return this.get(id);
+  }
+}

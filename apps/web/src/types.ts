@@ -1,0 +1,44 @@
+export type Role = 'ADMIN' | 'AGENT';
+export type AgentStatus = 'ONLINE' | 'BUSY' | 'AWAY' | 'OFFLINE';
+export interface User { id: string; name: string; email: string; role: Role; maxConcurrent: number; isActive: boolean; status: AgentStatus; autoAssign?: boolean | null }
+export interface Label { id: string; name: string; color: string; system?: boolean }
+export interface Attachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; mime?: string; name?: string; size?: number }
+export interface Contact { id: string; name: string; avatarUrl: string | null; phone: string | null; address: string | null; externalId: string; lastAssigneeId: string | null; createdAt: string }
+export interface Conversation {
+  id: string; channel: 'MESSENGER' | 'INSTAGRAM'; type: 'DM' | 'COMMENT';
+  status: 'QUEUED' | 'OPEN' | 'DONE' | 'ARCHIVED' | 'SPAM';
+  starred: boolean; unreadCount: number; lastMessageAt: string; lastMessagePreview: string | null; lastMessageFromPage: boolean;
+  lastCustomerMessageAt: string | null; awaitingReply: boolean; negative: { at: string; words: string | null; text: string | null } | null; adId: string | null; adTitle: string | null; adImage: string | null; adUrl: string | null; adAt: string | null; queuedAt: string | null; createdAt: string;
+  assigneeId: string | null; assignee: { id: string; name: string } | null;
+  page: { id: string; name: string; pictureUrl: string | null } | null;
+  contact: Contact | null; labels: Label[];
+  /** FR-1.8 — comment thread: its post; DM opened from a comment: the comment + the post (ad or not). */
+  post?: { id: string; text: string | null; image: string | null; url: string; isAd: boolean } | null;
+  origin?: { commentId: string; text: string | null; at: string | null } | null;
+  linkedConversationId?: string | null; privateRepliedAt?: string | null;
+}
+export interface Message {
+  id: string; conversationId: string; externalId: string | null; direction: 'IN' | 'OUT' | 'SYSTEM';
+  senderType: 'CUSTOMER' | 'AGENT' | 'BOT' | 'SYSTEM'; senderUserId: string | null; senderName: string | null;
+  text: string | null; attachments: Attachment[] | null; status: 'PENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED' | 'RECEIVED';
+  error: string | null; createdAt: string;
+  /** comments (FR-1.8) */
+  hidden?: boolean; privateReplied?: boolean; deleted?: boolean;
+}
+export interface PresenceRow { id: string; name: string; role: Role; status: AgentStatus; open: number; max: number; pending?: number }
+/** address = province only; addressDetail = số nhà/thôn/xã… */
+export interface LeadExtraction { conversationId: string; phone: string | null; address: string | null; addressDetail?: string | null; need: string | null }
+export type PushStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+export interface Lead {
+  id: string; conversationId: string | null; name: string; phone: string; address: string | null; need: string | null; note: string | null;
+  source: 'AUTO' | 'MANUAL'; pushStatus: PushStatus; pushAttempts: number; lastError: string | null; crmOff?: boolean;
+  sheetStatus?: PushStatus; sheetError?: string | null; ownerId: string | null; createdAt: string;
+}
+export interface Page { id: string; externalId: string; name: string; pictureUrl: string | null; isActive: boolean; channel: string }
+export interface QuickReply { id: string; shortcut: string; text: string; ownerId: string | null; shared: boolean; mine: boolean }
+export interface Counts { all: number; messenger: number; instagram: number; fb_comments: number; ig_comments: number; queue: number }
+
+export interface AppAlert {
+  id: string; userId: string | null; kind: 'QUEUE' | 'BACKLOG' | 'WAIT' | 'REPORT';
+  title: string; body: string; conversationId: string | null; readAt: string | null; createdAt: string;
+}

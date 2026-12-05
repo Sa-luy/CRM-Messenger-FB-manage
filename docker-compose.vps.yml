@@ -1,0 +1,29 @@
+# VPS behind aaPanel: aaPanel's Nginx already owns ports 80/443 and handles SSL,
+# so this stack only runs Postgres + the app, listening on 127.0.0.1:3000.
+# aaPanel → Website → Proxy Project: domain → http://127.0.0.1:3000
+#
+#   docker compose -f docker-compose.vps.yml up -d --build
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inbox}
+      POSTGRES_DB: inbox
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  server:
+    build: .
+    restart: unless-stopped
+    env_file: apps/server/.env
+    environment:
+      DB_TYPE: postgres
+      DATABASE_URL: postgres://inbox:${POSTGRES_PASSWORD:-inbox}@postgres:5432/inbox
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: [appdata:/data]
+    depends_on: [postgres]
+
+volumes:
+  pgdata:
+  appdata:

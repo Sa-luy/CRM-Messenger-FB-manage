@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: inbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inbox}
+      POSTGRES_DB: inbox
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  server:
+    build: .
+    restart: unless-stopped
+    env_file: apps/server/.env
+    environment:
+      DB_TYPE: postgres
+      DATABASE_URL: postgres://inbox:${POSTGRES_PASSWORD:-inbox}@postgres:5432/inbox
+    volumes: [appdata:/data]
+    depends_on: [postgres]
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
+    depends_on: [server]
+
+volumes:
+  pgdata:
+  appdata:

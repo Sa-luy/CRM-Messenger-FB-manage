@@ -1,0 +1,13 @@
+{
+  "name": "fanpage-inbox",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix apps/server install && npm --prefix apps/web install",
+    "build": "npm --prefix apps/web run build && npm --prefix apps/server run build",
+    "start": "npm --prefix apps/server start",
+    "dev:server": "npm --prefix apps/server run dev",
+    "dev:web": "npm --prefix apps/web run dev",
+    "test": "npm --prefix apps/server test",
+    "demo": "node apps/server/scripts/demo.mjs"
+  }
+}

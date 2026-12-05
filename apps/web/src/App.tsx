@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react';
+import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { auth } from './api/client';
+import { useStore } from './store/store';
+import { requestNotifyPermission } from './notify';
+import { STATUS_COLOR, STATUS_LABEL } from './util';
+import LoginPage from './pages/LoginPage';
+import InboxPage from './pages/InboxPage';
+import LeadsPage from './pages/LeadsPage';
+import DashboardPage from './pages/DashboardPage';
+import AdminPage, { ADMIN_TABS, AdminTab } from './pages/AdminPage';
+import ReportsPage from './pages/ReportsPage';
+import ProfilePage from './pages/ProfilePage';
+import RatingPage from './pages/RatingPage';
+import QuickRepliesPage from './pages/QuickRepliesPage';
+import AdminShell from './components/layout/AdminShell';
+import { AlertBell, AlertToasts } from './components/AlertCenter';
+import type { AgentStatus } from './types';
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { me, myStatus, setStatus, logout, counts, selectedId } = useStore();
+  const path = useLocation().pathname;
+  const inChat = !!selectedId && path.startsWith('/inbox');
+  return (
+    <div className={`shell ${inChat ? 'in-chat' : ''}`}>
+      <header className="topbar">
+        <div className="brand">
+          <h1>Hộp thư</h1>
+          <span>Trả lời tin nhắn, chia việc tự động và ghi nhận khách hàng tiềm năng.</span>
+        </div>
+        <nav className="nav">
+          <NavLink to="/inbox">Hộp thư{counts?.all ? <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b> : null}</NavLink>
+          <NavLink to="/leads">Khách tiềm năng</NavLink>
+          {me?.role === 'ADMIN' && <NavLink to="/dashboard">Tổng quan</NavLink>}
+          {me?.role === 'ADMIN' && <NavLink to="/admin/agents">Quản trị</NavLink>}
+        </nav>
+        <div className="top-actions">
+          <AlertBell />
+          <label className="status-select">
+            <span className="dot" style={{ background: STATUS_COLOR[myStatus] }} />
+            <select value={myStatus === 'OFFLINE' ? 'ONLINE' : myStatus} onChange={(e) => setStatus(e.target.value as AgentStatus)}>
+              {(['ONLINE', 'BUSY', 'AWAY'] as const).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+            </select>
+          </label>
+          <NavLink to="/profile" className="me" title="Hồ sơ cá nhân">{me?.name}</NavLink>
+          <button className="btn ghost logout" onClick={logout} title="Đăng xuất"><span className="logout-ic">⎋</span><span className="logout-tx">Đăng xuất</span></button>
+        </div>
+      </header>
+      <main className="content">{children}</main>
+    </div>
+  );
+}
+
+export default function App() {
+  const { me, bootstrap } = useStore();
+  const [ready, setReady] = useState(false);
+  const loc = useLocation();
+
+  useEffect(() => {
+    if (!auth.token) { setReady(true); return; }
+    bootstrap().catch(() => auth.set(null)).finally(() => setReady(true));
+    requestNotifyPermission();
+  }, [bootstrap]);
+
+  if (!ready) return <div className="center muted">Đang tải…</div>;
+  if (!auth.token || !me) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" state={{ from: loc.pathname }} />} />
+      </Routes>
+    );
+  }
+  const admin = me.role === 'ADMIN';
+  return (
+    <>
+    <AlertToasts />
+    <Routes>
+      {/* the chat inbox keeps its own top-bar layout */}
+      <Route path="/inbox/:id?" element={<Shell><InboxPage /></Shell>} />
+      {/* everything else lives in the left-sidebar admin layout (FR-6.5) */}
+      <Route path="/leads" element={<AdminShell title="Khách hàng tiềm năng"><LeadsPage /></AdminShell>} />
+      <Route path="/replies" element={<AdminShell title="Tin nhắn mẫu"><QuickRepliesPage /></AdminShell>} />
+      <Route path="/admin/replies" element={<Navigate to="/replies" replace />} />
+      <Route path="/rating" element={<AdminShell title="Chấm điểm nhân viên"><RatingPage /></AdminShell>} />
+      <Route path="/profile" element={<AdminShell title="Hồ sơ cá nhân"><ProfilePage /></AdminShell>} />
+      {admin && <Route path="/dashboard" element={<AdminShell title="Tổng quan hôm nay"><DashboardPage /></AdminShell>} />}
+      {admin && <Route path="/reports" element={<AdminShell title="Thống kê & Báo cáo"><ReportsPage /></AdminShell>} />}
+      {admin && <Route path="/admin/:tab" element={<AdminSection />} />}
+      {admin && <Route path="/admin" element={<Navigate to={`/admin/${new URLSearchParams(loc.search).get('tab') ?? 'agents'}${stripTab(loc.search)}`} replace />} />}
+      <Route path="*" element={<Navigate to="/inbox" />} />
+    </Routes>
+    </>
+  );
+}
+
+/** Old links (/admin?tab=pages&fb=…) keep working: move ?tab into the path, keep the rest. */
+function stripTab(search: string) {
+  const p = new URLSearchParams(search); p.delete('tab');
+  const s = p.toString(); return s ? `?${s}` : '';
+}
+
+function AdminSection() {
+  const { tab } = useParams();
+  if (!tab || !(tab in ADMIN_TABS)) return <Navigate to="/admin/agents" replace />;
+  return <AdminShell title={ADMIN_TABS[tab as AdminTab][0]}><AdminPage tab={tab as AdminTab} /></AdminShell>;
+}

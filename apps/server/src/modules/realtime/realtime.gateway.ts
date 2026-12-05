@@ -1,0 +1,122 @@
+import { Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import {
+  ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage, WebSocketGateway, WebSocketServer,
+} from '@nestjs/websockets';
+import type { Namespace, Socket } from 'socket.io';
+import { Repository } from 'typeorm';
+import { Conversation, Message } from '../../database/entities';
+import { AuthUser } from '../../common/auth.decorators';
+import { ConversationUpdatedEvent, Events, MessageCreatedEvent } from '../../common/events';
+import { AuthService } from '../auth/auth.service';
+import { PresenceService } from '../presence/presence.service';
+import { SettingsService } from '../settings/settings.service';
+import { serializeConversation } from '../conversations/conversation.serializer';
+
+/** Socket.IO /inbox namespace. spec: FR-2.15, design §4.6 */
+@WebSocketGateway({ namespace: '/inbox', cors: { origin: true, credentials: true } })
+export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  private readonly log = new Logger(RealtimeGateway.name);
+  @WebSocketServer() server: Namespace;
+
+  constructor(
+    private readonly auth: AuthService,
+    private readonly presence: PresenceService,
+    private readonly settings: SettingsService,
+    private readonly events: EventEmitter2,
+    @InjectRepository(Conversation) private readonly convs: Repository<Conversation>,
+    @InjectRepository(Message) private readonly messages: Repository<Message>,
+  ) {}
+
+  async handleConnection(client: Socket) {
+    try {
+      const user = this.auth.verify(String(client.handshake.auth?.token ?? ''));
+      client.data.user = user;
+      await client.join(`user:${user.id}`);
+      if (user.role === 'ADMIN') await client.join('admins');
+      if (user.role === 'ADMIN' || this.settings.get('routing.agentCanSeeQueue')) await client.join('queue');
+      await this.presence.connect(user.id, client.id);
+    } catch {
+      client.emit('auth_error');
+      client.disconnect(true);
+    }
+  }
+
+  /** An admin locked this account: sign it out everywhere right now. */
+  /** FR-4.16 — urgent alerts: to the sale, or to every admin. */
+  @OnEvent(Events.ALERT)
+  onAlert(a: { userId: string | null }) {
+    this.server?.to(a.userId ? `user:${a.userId}` : 'admins').emit('alert', a);
+  }
+
+  @OnEvent(Events.USER_LOCKED)
+  async onLocked({ userId }: { userId: string }) {
+    this.server.to(`user:${userId}`).emit('auth_error');
+    this.server.in(`user:${userId}`).disconnectSockets(true);
+  }
+
+  handleDisconnect(client: Socket) {
+    const user = client.data.user as AuthUser | undefined;
+    if (user) this.presence.disconnect(user.id, client.id);
+  }
+
+  @SubscribeMessage('presence:set')
+  async setStatus(@ConnectedSocket() client: Socket, @MessageBody() body: { status: 'ONLINE' | 'BUSY' | 'AWAY' }) {
+    const user = client.data.user as AuthUser;
+    if (!user || !['ONLINE', 'BUSY', 'AWAY'].includes(body?.status)) return;
+    return this.presence.setStatus(user.id, body.status);
+  }
+
+  @SubscribeMessage('typing')
+  async typing(@ConnectedSocket() client: Socket, @MessageBody() body: { conversationId: string }) {
+    const user = client.data.user as AuthUser;
+    const conv = body?.conversationId && (await this.convs.findOneBy({ id: body.conversationId }));
+    if (!user || !conv || (conv.assigneeId !== user.id && user.role !== 'ADMIN')) return;
+    this.events.emit(Events.AGENT_TYPING, { conversationId: conv.id, userId: user.id });
+  }
+
+  private rooms(c: Pick<Conversation, 'assigneeId' | 'status'> & { contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
+    const r = new Set<string>(['admins']);
+    if (c.assigneeId) r.add(`user:${c.assigneeId}`);
+    if (c.status === 'QUEUED') r.add('queue');
+    if (!c.assigneeId && c.contact?.lastAssigneeId) r.add(`user:${c.contact.lastAssigneeId}`);
+    if (extra) r.add(`user:${extra}`);
+    return [...r];
+  }
+
+  @OnEvent(Events.CONVERSATION_UPDATED, { async: true })
+  async onConversation(e: ConversationUpdatedEvent) {
+    const c = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true, assignee: true, page: true, labels: true } });
+    if (!c) return;
+    this.server.to(this.rooms(c, e.previousAssigneeId)).emit('conversation.upsert', serializeConversation(c));
+  }
+
+  @OnEvent(Events.MESSAGE_CREATED, { async: true })
+  async onMessage(e: MessageCreatedEvent) {
+    const [m, c] = await Promise.all([
+      this.messages.findOneBy({ id: e.messageId }),
+      this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true } }),
+    ]);
+    if (m && c) this.server.to(this.rooms(c)).emit('message.new', m);
+  }
+
+  @OnEvent(Events.MESSAGE_STATUS, { async: true })
+  async onStatus(e: { conversationId: string; messageIds: string[]; status: string }) {
+    const c = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true } });
+    if (c) this.server.to(this.rooms(c)).emit('message.status', e);
+  }
+
+  @OnEvent(Events.PRESENCE_CHANGED)
+  onPresence(e: { userId: string; status: string }) {
+    this.server?.emit('presence.update', e);
+  }
+
+  @OnEvent(Events.LEAD_EXTRACTION_UPDATED, { async: true })
+  @OnEvent(Events.LEAD_CHANGED, { async: true })
+  async onLead(e: { conversationId?: string | null }) {
+    if (!e.conversationId) return this.server.to('admins').emit('lead.update', e);
+    const c = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true } });
+    if (c) this.server.to(this.rooms(c)).emit('lead.update', { conversationId: e.conversationId });
+  }
+}

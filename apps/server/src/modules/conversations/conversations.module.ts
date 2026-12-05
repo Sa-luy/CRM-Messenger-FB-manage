@@ -1,0 +1,20 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Contact, Conversation, Label, Message, Note, Page } from '../../database/entities';
+import { PagesModule } from '../pages/pages.module';
+import { LabelsModule } from '../labels/labels.module';
+import { RoutingModule } from '../routing/routing.module';
+import { ConversationsService } from './conversations.service';
+import { InboundService } from './inbound.service';
+import { OutboundService } from './outbound.service';
+import { ConversationsController } from './conversations.controller';
+import { MessageSyncController, MessageSyncService } from './message-sync.service';
+import { CommentSyncService, CommentsController, CommentsService } from './comments.service';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([Contact, Conversation, Message, Note, Label, Page]), PagesModule, LabelsModule, RoutingModule],
+  controllers: [ConversationsController, MessageSyncController, CommentsController],
+  providers: [ConversationsService, InboundService, OutboundService, MessageSyncService, CommentsService, CommentSyncService],
+  exports: [ConversationsService, InboundService, OutboundService, CommentsService],
+})
+export class ConversationsModule {}

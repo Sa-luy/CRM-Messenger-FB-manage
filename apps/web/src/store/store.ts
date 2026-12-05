@@ -1,0 +1,194 @@
+import { create } from 'zustand';
+import { api, auth, qs } from '../api/client';
+import { connectSocket, disconnectSocket } from '../api/socket';
+import { notify, notifyUrgent } from '../notify';
+import type { AgentStatus, AppAlert, Conversation, Counts, Label, Message, PresenceRow, QuickReply, User } from '../types';
+
+export type Tab = 'all' | 'messenger' | 'instagram' | 'fb_comments' | 'ig_comments';
+export type Filter = '' | 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'done' | 'archived' | 'spam';
+
+interface State {
+  me: User | null;
+  myStatus: AgentStatus;
+  presence: PresenceRow[];
+  labels: Label[];
+  quickReplies: QuickReply[];
+  // inbox
+  tab: Tab; filter: Filter; labelId: string; assigneeId: string; q: string;
+  conversations: Conversation[]; nextCursor: string | null; loadingList: boolean;
+  counts: Counts | null;
+  selectedId: string | null;
+  messages: Record<string, Message[]>;
+  leadVersion: Record<string, number>;
+  /** Customer panel shown as an overlay on narrow screens. */
+  sideOpen: boolean;
+  setSideOpen(v: boolean): void;
+  /** FR-4.16 — urgent alerts (bell list) and the ones popped up on screen right now. */
+  alerts: AppAlert[];
+  toasts: AppAlert[];
+  loadAlerts(): Promise<void>;
+  readAlerts(): Promise<void>;
+  dismissToast(id: string): void;
+
+  login(email: string, password: string): Promise<void>;
+  logout(): void;
+  bootstrap(): Promise<void>;
+  setStatus(s: AgentStatus): void;
+  setQuery(p: Partial<Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'q'>>): void;
+  loadConversations(more?: boolean): Promise<void>;
+  loadCounts(): Promise<void>;
+  select(id: string | null): Promise<void>;
+  loadMessages(id: string): Promise<void>;
+  upsertConversation(c: Conversation): void;
+  upsertMessage(m: Message): void;
+  refreshCatalog(): Promise<void>;
+}
+
+const sortConvs = (list: Conversation[]) =>
+  [...list].sort((a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime());
+
+let countsTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const useStore = create<State>((set, get) => ({
+  me: null, myStatus: 'OFFLINE', presence: [], labels: [], quickReplies: [],
+  tab: 'all', filter: '', labelId: '', assigneeId: '', q: '',
+  conversations: [], nextCursor: null, loadingList: false, counts: null,
+  selectedId: null, messages: {}, leadVersion: {}, sideOpen: false,
+  setSideOpen(v) { set({ sideOpen: v }); },
+  alerts: [], toasts: [],
+  async loadAlerts() { set({ alerts: await api<AppAlert[]>('/alerts').catch(() => []) }); },
+  async readAlerts() {
+    set({ alerts: get().alerts.map((a) => ({ ...a, readAt: a.readAt ?? new Date().toISOString() })) });
+    await api('/alerts/read', { method: 'POST' }).catch(() => undefined);
+  },
+  dismissToast(id) { set({ toasts: get().toasts.filter((t) => t.id !== id) }); },
+
+  async login(email, password) {
+    const r = await api<{ token: string; user: User }>('/auth/login', { method: 'POST', json: { email, password } });
+    auth.set(r.token);
+    set({ me: r.user });
+  },
+
+  async logout() {
+    // Go offline right away (no 60s reconnect grace) so routing stops assigning to this agent.
+    if (get().me) await api('/me/logout', { method: 'POST' }).catch(() => {});
+    disconnectSocket();
+    auth.set(null);
+    set({ me: null, conversations: [], messages: {}, selectedId: null });
+    location.href = '/login';
+  },
+
+  async bootstrap() {
+    const me = await api<User & { status: AgentStatus }>('/me');
+    const users = await api<User[]>('/users');
+    set({ me: users.find((u) => u.id === me.id) ?? (me as User), myStatus: me.status });
+    await get().refreshCatalog();
+    const s = connectSocket();
+    s.on('connect', () => { get().loadConversations(); get().loadCounts(); api<PresenceRow[]>('/presence').then((presence) => set({ presence })); });
+    s.on('presence.update', (e: { userId: string; status: AgentStatus }) => {
+      if (e.userId === get().me?.id) set({ myStatus: e.status });
+      api<PresenceRow[]>('/presence').then((presence) => set({ presence }));
+    });
+    s.on('conversation.upsert', (c: Conversation) => {
+      const me = get().me!;
+      const before = get().conversations.find((x) => x.id === c.id);
+      get().upsertConversation(c);
+      if (c.assigneeId === me.id && before?.assigneeId !== me.id) {
+        notify('Cuộc trò chuyện mới được giao', c.contact?.name ?? 'Khách hàng', () => get().select(c.id));
+      }
+      clearTimeout(countsTimer);
+      countsTimer = setTimeout(() => get().loadCounts(), 400);
+    });
+    s.on('message.new', (m: Message) => {
+      get().upsertMessage(m);
+      const conv = get().conversations.find((c) => c.id === m.conversationId);
+      if (m.direction === 'IN') {
+        if (get().selectedId === m.conversationId && !document.hidden) {
+          api(`/conversations/${m.conversationId}/read`, { method: 'POST' }).catch(() => undefined);
+        } else if (conv?.assigneeId === get().me?.id) {
+          notify(conv?.contact?.name ?? 'Tin nhắn mới', m.text ?? '[Tệp đính kèm]', () => get().select(m.conversationId));
+        }
+      }
+    });
+    s.on('message.status', (e: { conversationId: string; messageIds: string[]; status: Message['status'] }) => {
+      const list = get().messages[e.conversationId];
+      if (!list) return;
+      set({ messages: { ...get().messages, [e.conversationId]: list.map((m) => (e.messageIds.includes(m.id) ? { ...m, status: e.status } : m)) } });
+    });
+    s.on('lead.update', (e: { conversationId?: string }) => {
+      if (e.conversationId) set({ leadVersion: { ...get().leadVersion, [e.conversationId]: (get().leadVersion[e.conversationId] ?? 0) + 1 } });
+    });
+    s.on('alert', (a: AppAlert) => {
+      set({ alerts: [a, ...get().alerts].slice(0, 50), toasts: [a, ...get().toasts].slice(0, 4) });
+      notifyUrgent(a.title, a.body);
+    });
+    get().loadAlerts();
+    s.on('auth_error', () => get().logout());
+  },
+
+  setStatus(status) {
+    set({ myStatus: status });
+    api('/me/status', { method: 'PATCH', json: { status } }).catch(() => undefined);
+  },
+
+  setQuery(p) {
+    set({ ...p, conversations: [], nextCursor: null } as Partial<State>);
+    get().loadConversations();
+  },
+
+  async loadConversations(more) {
+    const { tab, filter, labelId, assigneeId, q, nextCursor } = get();
+    set({ loadingList: true });
+    try {
+      const r = await api<{ items: Conversation[]; nextCursor: string | null }>(
+        '/conversations' + qs({ tab, filter, labelId, assigneeId, q, cursor: more ? nextCursor : undefined }));
+      set({ conversations: more ? [...get().conversations, ...r.items] : r.items, nextCursor: r.nextCursor });
+    } finally {
+      set({ loadingList: false });
+    }
+  },
+
+  async loadCounts() {
+    set({ counts: await api<Counts>('/conversations/counts') });
+  },
+
+  async select(id) {
+    set({ selectedId: id, sideOpen: false });
+    if (!id) { history.replaceState(null, '', '/inbox'); return; }
+    history.replaceState(null, '', `/inbox/${id}`);
+    if (!get().messages[id]) await get().loadMessages(id);
+    const c = get().conversations.find((x) => x.id === id);
+    if (!c) {
+      const full = await api<Conversation>(`/conversations/${id}`).catch(() => null);
+      if (full) get().upsertConversation(full);
+    }
+    if ((c?.unreadCount ?? 1) > 0) api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => undefined);
+  },
+
+  async loadMessages(id) {
+    const list = await api<Message[]>(`/conversations/${id}/messages`);
+    set({ messages: { ...get().messages, [id]: list } });
+  },
+
+  upsertConversation(c) {
+    const me = get().me;
+    let list = get().conversations.filter((x) => x.id !== c.id);
+    const visible = me?.role === 'ADMIN' || c.assigneeId === me?.id || c.status === 'QUEUED' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
+    const hidden = ['ARCHIVED', 'SPAM'].includes(c.status) && !['archived', 'spam'].includes(get().filter);
+    if (visible && !hidden) list = sortConvs([c, ...list]);
+    set({ conversations: list });
+  },
+
+  upsertMessage(m) {
+    const list = get().messages[m.conversationId];
+    if (!list) return;
+    const i = list.findIndex((x) => x.id === m.id);
+    const next = i >= 0 ? list.map((x) => (x.id === m.id ? m : x)) : [...list, m];
+    set({ messages: { ...get().messages, [m.conversationId]: next } });
+  },
+
+  async refreshCatalog() {
+    const [labels, quickReplies] = await Promise.all([api<Label[]>('/labels'), api<QuickReply[]>('/quick-replies')]);
+    set({ labels, quickReplies });
+  },
+}));

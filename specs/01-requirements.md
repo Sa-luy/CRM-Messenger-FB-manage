@@ -1,0 +1,151 @@
+# 01 — Requirements: Fanpage Inbox Bot
+
+> Spec-driven development: tài liệu này là **nguồn sự thật** cho hành vi hệ thống.
+> Mọi thay đổi tính năng phải sửa spec trước (requirements → design → tasks), rồi mới sửa code.
+> Mỗi yêu cầu có mã (`FR-x.y`) để truy vết sang `02-design.md`, `03-tasks.md` và code (comment `// spec: FR-x.y`).
+
+## 1. Bối cảnh
+
+Doanh nghiệp bán pin lưu trữ / điện mặt trời chạy quảng cáo Click-to-Messenger trên Facebook.
+Hiện tại nhân viên dùng Hộp thư Meta Business Suite: không chia việc tự động, không biết ai đang rảnh,
+phải tự nhặt SĐT/địa chỉ để nhập vào hệ thống nội bộ.
+
+Mục tiêu: một **hộp thư riêng** chạy trên VPS, nhận tin nhắn từ fanpage, **tự chia cho nhân viên đang online & rảnh**,
+nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và **tự động phát hiện khách hàng tiềm năng**
+(SĐT + địa chỉ + nhu cầu) để đẩy sang API nội bộ.
+
+## 2. Vai trò
+
+| Vai trò | Mô tả |
+|---|---|
+| **Admin** | Kết nối fanpage, quản lý nhân viên, cấu hình chia việc, nhãn, câu trả lời mẫu, xem toàn bộ hội thoại & lead |
+| **Agent (nhân viên)** | Đăng nhập, bật trạng thái online/bận, nhận & chat hội thoại được giao, tạo lead thủ công |
+| **Customer** | Người nhắn tin vào fanpage (không đăng nhập hệ thống) |
+| **Internal Lead API** | Hệ thống nội bộ (cổng mở) nhận khách hàng tiềm năng |
+
+## 3. Yêu cầu chức năng
+
+Định dạng: *Khi/Nếu `<điều kiện>`, hệ thống phải `<hành vi>`* (EARS).
+
+### FR-1 Kết nối Fanpage Facebook
+- **FR-1.1** Admin phải có thể thêm một fanpage bằng `Page ID` + `Page Access Token` (long-lived), hệ thống kiểm tra token bằng Graph API (`GET /{page-id}?fields=name,picture`) trước khi lưu.
+- **FR-1.2** Khi thêm fanpage, hệ thống phải đăng ký app vào page (`POST /{page-id}/subscribed_apps`, fields `messages, messaging_postbacks, message_reads, message_deliveries, messaging_referrals, message_echoes`).
+- **FR-1.3** Hệ thống phải cung cấp webhook `GET /webhooks/facebook` để Meta xác minh (`hub.mode`, `hub.verify_token`, `hub.challenge`).
+- **FR-1.4** Với mọi `POST /webhooks/facebook`, hệ thống phải xác thực chữ ký `X-Hub-Signature-256` bằng App Secret; sai chữ ký → trả 403 và không xử lý.
+- **FR-1.5** Webhook phải trả `200` trong < 2 giây; xử lý sự kiện chạy bất đồng bộ.
+- **FR-1.6** Hệ thống phải bỏ qua sự kiện trùng lặp (cùng `mid`) — idempotent.
+- **FR-1.7** Đồng bộ định kỳ: mỗi phút đọc lại các hội thoại mới cập nhật của từng trang qua Graph API (Conversations) và nạp các tin chưa có (lỡ webhook, tin AI Meta/Business Suite trả lời) qua cùng luồng inbound, chống trùng theo `mid`. Admin có nút "Đồng bộ ngay".
+- **FR-1.8** **Bình luận Facebook** (webhook `feed`, xử lý ngay khi có bình luận; cứ 2 phút đọc lại bình luận của các bài mới / bài quảng cáo gần đây để bắt bình luận bị lỡ). Mỗi người bình luận × bài viết = 1 hội thoại loại COMMENT (không chia cho sale, ai cũng xem / trả lời được), kèm bài viết (chữ, ảnh, link, là quảng cáo hay không). Tự động (Cài đặt → Bình luận Facebook, chỉ với bình luận mới trong `maxAgeMinutes`): nhắn riêng vào Messenger (1 lần / người / bài; Meta: 1 lần / bình luận, trong 7 ngày) → hội thoại Messenger của khách được nối với bình luận gốc và bài viết / quảng cáo (ghi chú trong chat, nhãn "Trả lời quảng cáo" nếu là quảng cáo); trả lời công khai (1 lần / người / bài); ẩn bình luận có SĐT hoặc từ khoá tiêu cực. Thủ công: Ẩn / Hiện lại, Nhắn riêng, ô soạn tin trả lời công khai dưới bình luận mới nhất. SĐT trong bình luận được ghi nhận khách tiềm năng. Cần quyền `pages_read_user_content`, `pages_manage_engagement`.
+- **FR-1.7** Hỗ trợ nhiều fanpage; mỗi hội thoại thuộc đúng 1 page.
+- **FR-1.8** Token page được lưu mã hoá (AES-256-GCM) trong DB.
+
+### FR-2 Hộp thư (tương đương Hộp thư Meta)
+- **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
+- **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Instagram*, *Bình luận Facebook*, *Bình luận Instagram* — mỗi tab hiển thị số chưa đọc. (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
+- **FR-2.3** Bộ lọc: *Chưa đọc*, *Ưu tiên (gắn sao)*, *Tin trả lời quảng cáo*, *Của tôi*, *Chưa giao*, *Đã xong*, theo nhãn, theo nhân viên (admin).
+- **FR-2.4** Tìm kiếm theo tên khách, SĐT, nội dung tin nhắn.
+- **FR-2.5** Khung chat: hiển thị tin theo thời gian, phân biệt khách / nhân viên / bot / sự kiện hệ thống (vd “Đã giao cho Lan”), trạng thái đã gửi / đã nhận / đã xem.
+- **FR-2.6** Gửi & nhận: văn bản, emoji, ảnh, video, âm thanh (voice), file; xem ảnh phóng to, phát video/audio ngay trong khung chat, tải file.
+- **FR-2.7** Media nhận từ Facebook phải được **tải về lưu trữ của hệ thống** (URL CDN của Meta hết hạn).
+- **FR-2.8** Thao tác hội thoại: gắn sao (ưu tiên), đánh dấu chưa đọc, đánh dấu xong / mở lại, lưu trữ (ẩn), đánh dấu spam, chuyển giao cho nhân viên khác, gắn/bỏ nhãn.
+- **FR-2.9** Banner quảng cáo: nếu hội thoại bắt đầu từ quảng cáo (`referral.source = ADS`), hiển thị `ad_id`, tiêu đề quảng cáo và gắn nhãn `ad_reply`.
+- **FR-2.9b** Tin từ quảng cáo (Click-to-Messenger: `message.referral`/`postback.referral`/`messaging_referrals`, `source=ADS`): lưu ad_id, tiêu đề, ảnh (sao về kho media), bài viết; hiện khung "Đoạn chat này chứa tin trả lời quảng cáo của bạn" (ảnh, tên quảng cáo, nút Xem quảng cáo → bài viết hoặc Ads Manager), nhãn quảng cáo trong danh sách hội thoại, và ghi chú hệ thống trong chat mỗi khi khách đến từ một quảng cáo mới. Thiếu tiêu đề thì thử lấy tên quảng cáo qua Graph (cần quyền ads_read). Nhãn `ad_id.…` của Meta Business Suite không đọc được qua API.
+- **FR-2.17** **Khách có thái độ tiêu cực**: danh sách từ khoá trong Cài đặt (`chat.negativeKeywords`, không dấu, so khớp nguyên cụm). Tin khách có từ khoá → 1 dòng cảnh báo nền đỏ nhạt ngay trên ô nhập tin (dưới tin gợi ý), liệt kê các từ khoá dồn lại, luôn hiển thị (không có nút "Đã xem"); danh sách hội thoại có nhãn "⚠️ Tiêu cực".
+- **FR-2.10** Câu trả lời mẫu (saved replies) có phím tắt `/`; admin quản lý danh sách.
+- **FR-2.10b** Tin nhắn mẫu có 2 loại: **mẫu chung** (cả đội dùng; chỉ admin thêm/sửa/xoá) và **mẫu của tôi** (mỗi người tự thêm/sửa/xoá, chỉ mình thấy). Trang "Tin nhắn mẫu" cho mọi người; trong ô chat gõ /phím tắt, mẫu của mình ưu tiên khi trùng.
+- **FR-2.11** Gợi ý trả lời: hiển thị 1 gợi ý dựa trên quy tắc (vd khách hỏi giá mà chưa có SĐT → gợi ý xin SĐT/Zalo). Bấm để chèn.
+- **FR-2.12** Ghi chú nội bộ trên hội thoại (khách không thấy).
+- **FR-2.13** Panel khách hàng: avatar, tên, page, thời gian bắt đầu, nhân viên phụ trách, nhãn, lead hiện có, ghi chú.
+- **FR-2.14** Cửa sổ 24h: nếu tin cuối của khách > 24h, gửi kèm tag `HUMAN_AGENT` (≤ 7 ngày) khi được bật trong cấu hình; quá 7 ngày → chặn gửi và báo lý do.
+- **FR-2.15** Cập nhật thời gian thực (WebSocket): tin mới, giao việc, trạng thái đọc, đang gõ (typing của nhân viên gửi sang Facebook `typing_on`).
+- **FR-2.16** Thông báo trình duyệt + âm thanh khi nhân viên được giao hội thoại mới hoặc có tin mới.
+
+### FR-3 Nhân viên & trạng thái
+- **FR-3.1** Đăng nhập bằng email/mật khẩu (bcrypt), phiên bằng JWT.
+- **FR-3.2** Trạng thái: `ONLINE` (sẵn sàng), `BUSY` (đang online nhưng không nhận thêm), `AWAY`, `OFFLINE`.
+- **FR-3.3** Agent được tính là *online* khi có ≥ 1 kết nối WebSocket đang sống **và** trạng thái chọn là `ONLINE`. Mất hết kết nối quá `PRESENCE_GRACE_SECONDS` (mặc định 60s) → `OFFLINE`.
+- **FR-3.4** Mỗi agent có `maxConcurrent` (mặc định 5) — số hội thoại *đang mở* tối đa.
+- **FR-3.5** Agent “không bận” ⇔ `status = ONLINE` **và** `openConversations < maxConcurrent`.
+
+### FR-4 Chia hội thoại tự động (Routing)
+- **FR-4.1** Khi có tin nhắn khách thuộc hội thoại *chưa giao* hoặc *đã xong*, hệ thống phải chọn 1 agent rảnh và giao.
+- **FR-4.2** Ưu tiên giữ khách quen (*sticky*): nếu agent đã phụ trách khách này còn rảnh → giao lại cho người đó.
+- **FR-4.3** Nếu không sticky: chọn agent rảnh có **ít hội thoại mở nhất**; hoà → người được giao **lâu nhất** trước đó (công bằng).
+- **FR-4.4** Không có ai rảnh → hội thoại vào **hàng đợi** (FIFO theo thời gian tin đầu). Khi có agent rảnh (online, đổi trạng thái, đóng hội thoại), hệ thống phải lấy hội thoại đầu hàng đợi giao ngay.
+- **FR-4.5** Agent chuyển `OFFLINE` / `AWAY`: các hội thoại đang mở của họ **có tin khách chưa trả lời** được trả về hàng đợi sau `REASSIGN_AFTER_SECONDS` (mặc định 120s); hội thoại không có tin chờ thì giữ nguyên.
+- **FR-4.6** Admin hoặc agent phụ trách có thể chuyển giao thủ công; admin có thể nhận/giao bất kỳ hội thoại.
+- **FR-4.7** Mọi lần giao được ghi sự kiện hệ thống vào hội thoại và audit log.
+- **FR-4.8** Thuật toán chia việc là **strategy có thể thay thế** (least-load mặc định; round-robin, theo kỹ năng/page để mở rộng).
+- **FR-4.9** Agent chỉ thấy hội thoại được giao cho mình + hàng đợi (nếu cấu hình `AGENT_CAN_SEE_QUEUE`); admin thấy tất cả.
+
+- **FR-4.10** Chiến lược **Theo điểm** (`score`): trong các agent rảnh (online, `ONLINE`, chưa đủ `maxConcurrent`), ưu tiên agent có **điểm hệ thống** cao nhất; người đó nhận đến khi đủ `maxConcurrent` thì mới chia cho người điểm kế tiếp. Hoà điểm → ít việc hơn → lâu chưa được giao hơn. Sticky (FR-4.2) vẫn được ưu tiên trước.
+
+- **FR-4.11** Mỗi tài khoản có cờ **Nhận khách tự động** (mặc định: Nhân viên = có, Admin = không). Chỉ người có cờ này mới được hệ thống tự chia/giữ khách quen; Admin vẫn xem mọi hội thoại và có thể tự nhận hoặc chuyển giao thủ công.
+- **FR-4.12** Chiến lược **Theo vòng** (`tiered`, mặc định khuyên dùng): đếm số hội thoại OPEN của mỗi sale *chưa được sale trả lời* (`salePending` — đặt khi giao/khi khách nhắn, xoá khi sale gửi tin từ hệ thống; tin AI Meta/Business Suite không xoá). Các vòng `routing.tiers` (mặc định 5, 10, 15, 20): trong mỗi vòng giao cho sale ONLINE trước, rồi BUSY, rồi AWAY (đang kết nối; không bao giờ OFFLINE), trong nhóm thì điểm Chấm điểm cao trước; sale đủ số của vòng thì sang người kế tiếp; cả đội đủ thì sang vòng sau. Quá vòng cuối: không giao, khách ở hàng đợi cho AI Meta Business trả lời; mỗi lần sale trả lời thì chia lại hàng đợi. Ở chế độ này `maxConcurrent` không áp dụng; khách chỉ bị trả về hàng đợi khi sale OFFLINE. Khách cũ quay lại sale cũ nếu sale đó ONLINE và chưa đủ vòng cuối.
+- **FR-4.13** **Giờ làm việc** (`routing.workHours`: bật/tắt, giờ bắt đầu–kết thúc theo giờ Việt Nam, các ngày trong tuần; ca qua đêm thuộc ngày bắt đầu). Ngoài giờ không tự động giao — khách chờ ở hàng đợi; đầu ca hàng đợi được chia lại (≤30 giây).
+- **FR-4.14** **Chia công bằng theo điểm** (chế độ Theo vòng, `routing.fairWindow`, mặc định 50 khách/đợt, 0 = tắt): trong mỗi nhóm trạng thái của một vòng, khách giao cho sale đang thấp nhất so với phần của mình (`(đã nhận+1)/điểm` nhỏ nhất — xen kẽ, không dồn khối), phần = điểm / tổng điểm các sale đang kết nối (100 & 50 điểm → ~33 & ~17 / 50). Không ai được tụt sau nhịp của người dẫn đầu quá 3 khách (sale vào giữa đợt không bị dồn khách bù). Giới hạn vòng (FR-4.12) vẫn ưu tiên. Hết đợt đếm lại từ 0; trạng thái đợt lưu trong `settings` (`routing.batchState`). Admin xem bảng Đã nhận / Mục tiêu và có thể bắt đầu đợt mới.
+- **FR-4.13b** Giờ làm việc có **giờ nghỉ** (`routing.workHours.breaks`, mặc định nghỉ trưa 12:00–13:00, tối đa 5 khoảng): trong giờ nghỉ không chia khách, không gửi cảnh báo, lượt khách nhắn bắt đầu trong giờ nghỉ không tính vào trả lời trễ.
+- **FR-4.15** Hai **module chia khách** để chọn: Module 1 = Theo vòng + tỉ lệ điểm (`tiered`, FR-4.12/4.14); Module 2 = **Rải đều** (`spread`): mỗi khách giao cho sale có ít khách nhất hôm nay (ONLINE → BUSY → AWAY; bằng nhau thì điểm cao trước), tối đa `routing.spreadCap` (mặc định 20) khách chưa trả lời mỗi sale; quá thì chờ hàng đợi cho AI Meta; đếm lại mỗi ngày; sale vào muộn không bị dồn khách bù.
+- **FR-4.16** **Cảnh báo gấp** (cả 2 module, trong giờ làm việc, `alerts`): hàng đợi > 50 khách → báo mọi admin (≤30 phút/lần); sale có > 10 khách chưa trả lời → báo sale đó (≤15 phút/lần); khách chờ > 5 phút chưa được sale trả lời → báo sale đó (mỗi tin khách một lần). Hiện trong app (popup, chuông 🔔, âm báo, thông báo hệ thống); gửi Telegram đã nối sẵn, bật bằng `alerts.telegram` khi có bot.
+
+### FR-10 Điểm hệ thống nhân viên (module `scoring`)
+- **FR-10.1** Hệ thống tự ghi theo ngày cho mỗi nhân viên: **thời gian online** (trạng thái `ONLINE`/`BUSY` và đang kết nối, lấy mẫu mỗi phút) và **thời gian phản hồi** (từ tin khách đầu tiên chưa được trả lời đến khi nhân viên đó gửi trả lời).
+- **FR-10.2** Điểm 0–100 tính trên 7 ngày gần nhất = điểm online (0–50, đủ 40 giờ = 50) + điểm tốc độ (0–50: trung bình ≤ 1 phút = 50, ≥ 30 phút = 0, tuyến tính ở giữa; chưa có dữ liệu = 25).
+- **FR-10.3** Admin xem điểm và các chỉ số thành phần ở trang Nhân viên. Công thức nằm gọn trong module `scoring` để thay đổi sau mà không đụng routing.
+
+### FR-5 Khách hàng tiềm năng (Lead)
+- **FR-5.1** Mỗi tin văn bản của khách được đưa qua **bộ trích xuất** để tìm: SĐT, địa chỉ, nhu cầu. Kết quả cộng dồn theo hội thoại.
+- **FR-5.2** SĐT: chuẩn hoá số Việt Nam (`0xxxxxxxxx`, `+84`, `84`, có dấu chấm/cách), chỉ chấp nhận đầu số di động hợp lệ (03, 05, 07, 08, 09) và cố định 02x.
+- **FR-5.3** Địa chỉ: nhận diện theo từ khoá hành chính (số nhà, thôn, xóm, đường, phường/xã, quận/huyện, tỉnh/TP) và danh sách 63 tỉnh thành (+ tên mới sau sáp nhập). Trường **địa chỉ chỉ lưu tên tỉnh/thành chuẩn** (vd. "Bình Dương", "TP. Hồ Chí Minh") để thống kê theo địa phương; phần chi tiết (số nhà, thôn, xã, huyện…) đã bỏ SĐT và từ đệm như "sdt", "địa chỉ:" được lưu riêng và đưa vào **ghi chú** của khách tiềm năng ("Địa chỉ chi tiết: …").
+- **FR-5.4** Nhu cầu: khớp từ khoá cấu hình được (vd “pin lưu trữ”, “inverter”, “lắp”, “báo giá”, “16kWh”, “hòa lưới”) hoặc câu hỏi đầu tiên có ý mua; lưu câu gốc.
+- **FR-5.5** Khi hội thoại có đủ **SĐT + địa chỉ + nhu cầu**, hệ thống phải tạo Lead `source=AUTO`, gắn nhãn `Qualified` và **đẩy sang Internal Lead API**.
+- **FR-5.6** Agent/Admin có thể tạo lead thủ công từ panel hội thoại (form điền sẵn giá trị đã trích xuất, cho sửa) → `source=MANUAL`; được phép thiếu trường (bắt buộc tối thiểu SĐT).
+- **FR-5.7** Chống trùng: cùng SĐT trong `LEAD_DEDUP_DAYS` (mặc định 30) → cập nhật lead cũ thay vì tạo mới.
+- **FR-5.8** Đẩy lead dùng **outbox + retry** (backoff mũ, tối đa 8 lần); trạng thái `PENDING → SENT | FAILED`; admin có thể gửi lại thủ công.
+- **FR-5.9** Trang Lead: danh sách, lọc theo trạng thái/nguồn/nhân viên/ngày, xem hội thoại gốc, xuất CSV.
+- **FR-5.10** Bộ trích xuất là **plugin** (`LeadExtractor` interface): mặc định rule-based; có thể thêm extractor dùng AI mà không sửa luồng.
+
+### FR-6 Quản trị
+- **FR-6.1** CRUD nhân viên (tên, email, mật khẩu, vai trò, `maxConcurrent`, khoá/mở).
+- **FR-6.2** CRUD nhãn (tên, màu), câu trả lời mẫu, từ khoá nhu cầu.
+- **FR-6.3** Cấu hình trên giao diện: bật/tắt tự chia, chiến lược chia việc, cho agent xem hàng đợi, bật `HUMAN_AGENT` tag, tự tạo lead, từ khoá nhu cầu. Thông tin bí mật (Internal API URL/key, thời gian chờ) đặt qua biến môi trường.
+- **FR-6.4** Dashboard: số hội thoại mới/đang mở/hàng đợi, thời gian phản hồi đầu trung bình, số lead theo nhân viên, nhân viên online.
+- **FR-6.5** Khu quản trị có **thanh menu bên trái** (Tổng quan, Hội thoại, Thống kê, Khách tiềm năng, Nhân viên, Fanpage, Nhãn, Câu trả lời mẫu, Cài đặt, hồ sơ + đăng xuất). Trang Hộp thư giữ bố cục riêng (thanh trên). Trên mobile menu trái thu thành ngăn kéo.
+- **FR-6.6** **Thống kê & Báo cáo** theo kỳ Ngày / Tuần / Tháng / Năm (giờ VN, kỳ hiện tại): thẻ tổng (hội thoại mới, khách mới, khách tiềm năng, đã xong, cần xử lý, phản hồi đầu TB); xu hướng theo giờ/ngày/tháng (hội thoại mới, khách tiềm năng); phân loại hội thoại theo trạng thái và theo nguồn (quảng cáo / tự nhiên); nhãn được gắn nhiều nhất; hiệu suất từng nhân viên (hội thoại phụ trách, đã xong, lead, phản hồi đầu TB, điểm). Hội thoại lưu `closedAt`, `closedById` khi đánh dấu xong.
+- **FR-6.7** Các tab báo cáo lọc theo **từ ngày – đến ngày** và **nhân viên**: (a) Hiệu suất nhân viên — tin nhắn nhân viên gửi, hội thoại được giao (audit `auto_assign`/`transfer`), đã giải quyết, tỷ lệ xử lý, phản hồi TB, bảng ngày × nhân viên; (b) Khách có SĐT theo ngày — lần đầu khách để lại SĐT (`phoneAt`, `phoneAgentId`); (c) Thời lượng online — tổng, số ngày hoạt động, TB/ngày, khung giờ chính (giây online theo giờ trong ngày).
+
+### FR-9 Mở rộng kênh (Phase 2+)
+- **FR-9.1** Kênh được trừu tượng qua `ChannelAdapter` (`parseWebhook`, `sendMessage`, `getProfile`); thêm Instagram DM, bình luận FB/IG, Zalo OA chỉ cần thêm adapter + đăng ký.
+- **FR-9.2** Bình luận FB (webhook `feed`): mỗi bài viết + người bình luận là 1 hội thoại kiểu `COMMENT`; trả lời công khai hoặc nhắn riêng (private reply).
+
+## 4. Yêu cầu phi chức năng
+
+| Mã | Yêu cầu |
+|---|---|
+| NFR-1 | Chạy 1 VPS (2 vCPU / 4GB) cho ≤ 50 agent đồng thời, ≤ 20 tin/giây đỉnh. |
+| NFR-2 | Kiến trúc module/service (NestJS modules), giao tiếp chéo module qua **event bus**, không import chéo vòng. |
+| NFR-3 | DB: PostgreSQL ở production; SQLite cho dev. Chuyển bằng biến môi trường. |
+| NFR-4 | Bảo mật: HTTPS (reverse proxy), JWT, RBAC, chữ ký webhook, mã hoá token, rate limit đăng nhập, file upload ≤ 25MB + kiểm tra MIME. |
+| NFR-5 | Log có cấu trúc; audit log cho giao việc, tạo/đẩy lead, thao tác admin. |
+| NFR-6 | Triển khai bằng Docker Compose (app + postgres + nginx) hoặc PM2. |
+| NFR-7 | Unit test cho phần lõi: chữ ký webhook, trích xuất lead, thuật toán chia việc. |
+| NFR-8 | Giao diện tiếng Việt, bố cục 3 cột giống Hộp thư Meta, dùng tốt trên màn hình ≥ 1280px. |
+
+## 5. Ngoài phạm vi (Phase 1)
+- Chatbot AI tự trả lời khách (thiết kế chừa chỗ: `BotResponder` module).
+- Instagram / bình luận / WhatsApp (có adapter interface, chưa triển khai).
+- Ghi âm giọng nói trực tiếp trên trình duyệt (gửi file audio thì có).
+- Tạo đơn hàng.
+
+## 6. Câu hỏi mở (cần chủ dự án xác nhận)
+1. **Định dạng Internal Lead API**: URL, phương thức xác thực (API key header? Bearer?), schema JSON. Hiện dùng mặc định ở `02-design.md §7` và cấu hình được qua `LEAD_API_*`.
+2. App Meta đã được duyệt quyền `pages_messaging` và tính năng `Human Agent` chưa?
+3. Số fanpage cần kết nối? Có cần chia việc theo page (nhóm nhân viên riêng từng page) không?
+4. `maxConcurrent` mặc định 5 có phù hợp?
+
+### Bổ sung (12/2026)
+- **FR-5.8b** Đẩy khách tiềm năng sang CRM (endpoint, header, key mã hoá, phương thức, tên trường tuỳ chỉnh) và Google Sheet (Apps Script); chống trùng theo SĐT: kiểm tra trước khi gửi (kể cả khi CRM đang tắt), CRM trả lời “đã tồn tại / trùng” hoặc HTTP 409 → huỷ lệnh, trạng thái `SKIPPED` (Trùng SĐT) không thử lại; admin đánh dấu “Đã có trên CRM” cho số đã có từ nguồn khác; lead chờ khi CRM tắt hiển thị “CRM đang tắt”; nút gửi thử; tự gửi lại khi lỗi.
+- **FR-6.8** Chấm điểm nhân viên theo tháng từ tiêu chí quản trị tự nhập: *Tự đo* (giờ online, ngày làm việc, tốc độ trả lời, tin nhắn, hội thoại được giao/xử lý xong, tỉ lệ xử lý, SĐT xin được, khách tiềm năng — điểm tuyến tính từ "mức 0 điểm" đến "mức điểm tối đa") và *Quản lý chấm* (0…điểm tối đa + nhận xét). Bảng điểm có hạng, %, xếp loại, xuất CSV; nhân viên chỉ xem điểm của mình.
+- **FR-3.6** Hồ sơ cá nhân: sửa tên/email, Telegram Group ID + bật thông báo khi khách mình phụ trách nhắn, liên kết Facebook để đăng nhập bằng Facebook, đổi mật khẩu.
+- **FR-6.9** Quản trị sửa tên/email nhân viên, đặt trạng thái hộ, khoá tài khoản (đăng xuất ngay mọi thiết bị, token cũ bị từ chối).
+- **FR-6.10** **Báo cáo cuối ngày** (cả 2 module, `report.daily`): lúc giờ đặt, mặc định 5 phút sau hết giờ làm việc (không có thì 23:00), gửi admin (trong app; Telegram khi bật). Mỗi sale: số khách nhận / mục tiêu (Module 1 theo tỉ lệ điểm, Module 2 chia đều) kèm lý do lệch; tốc độ trả lời (Nhanh/Bình thường/Chậm, % trả lời trong số phút cảnh báo, số lần trễ, số khách AI Meta trả lời trước, chưa trả lời); số lần bị nhắc; điểm tháng và lý do từng tiêu chí (tự động: số đo + mức chuẩn + còn thiếu; quản lý chấm: điểm + nhận xét). Sale chỉ xem phần của mình. Thêm chỉ số chấm điểm `on_time_rate`, `late_replies`, `ai_first` (FR-6.8b).

@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+apps/server/data
+apps/server/storage
+apps/server/.env
+.claude
+.git
