@@ -488,3 +488,5 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .btn.sm { padding: 5px 12px; font-size: 13px; }
 .post-composer { border-top: 1px solid var(--line); padding: 10px 14px; }
 .post-composer .reply-box { margin: 0; }
+.tiktok-pending { flex: 1; display: grid; place-items: center; text-align: center; padding: 40px 20px; }
+.tiktok-pending p { margin: 6px 0 0; max-width: 420px; }

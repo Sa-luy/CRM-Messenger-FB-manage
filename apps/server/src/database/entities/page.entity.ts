@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-export type ChannelType = 'MESSENGER' | 'INSTAGRAM';
+export type ChannelType = 'MESSENGER' | 'INSTAGRAM' | 'TIKTOK';
 
 @Entity('pages')
 export class Page {

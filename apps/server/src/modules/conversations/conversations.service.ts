@@ -15,7 +15,7 @@ const VN_ACCENTED = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽ
 const VN_PLAIN = [...VN_ACCENTED].map((ch) => fold(ch)).join('');
 
 export interface ListQuery {
-  tab?: 'all' | 'messenger' | 'instagram' | 'fb_comments' | 'ig_comments';
+  tab?: 'all' | 'messenger' | 'instagram' | 'tiktok' | 'fb_comments' | 'ig_comments' | 'tt_comments';
   filter?: 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'open' | 'done' | 'archived' | 'spam';
   labelId?: string;
   assigneeId?: string;
@@ -81,6 +81,7 @@ export class ConversationsService {
   private tab(qb: ReturnType<Repository<Conversation>['createQueryBuilder']>, tab?: ListQuery['tab']) {
     const map: Record<string, [string, string]> = {
       messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
+      tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'],
     };
     const t = tab && map[tab];
     if (t) qb.andWhere('c.channel = :ch AND c.type = :ty', { ch: t[0], ty: t[1] });
@@ -95,7 +96,7 @@ export class ConversationsService {
     this.visibility(qb, u);
     this.tab(qb, q.tab);
     // FR-1.8 — a comment thread that became a Messenger chat is handled there: off the inbox, kept in the post view only
-    if (q.tab !== 'fb_comments' && q.tab !== 'ig_comments') qb.andWhere(`NOT (${MOVED_TO_DM})`);
+    if (q.tab !== 'fb_comments' && q.tab !== 'ig_comments' && q.tab !== 'tt_comments') qb.andWhere(`NOT (${MOVED_TO_DM})`);
 
     const hidden: ConversationStatus[] = ['ARCHIVED', 'SPAM'];
     switch (q.filter) {
@@ -158,6 +159,7 @@ export class ConversationsService {
       all: rows.filter((r) => !Number(r.moved)).reduce((s, r) => s + Number(r.n), 0), // FR-1.8 moved-to-DM comments are not in the inbox
       messenger: get('MESSENGER', 'DM'), instagram: get('INSTAGRAM', 'DM'),
       fb_comments: get('MESSENGER', 'COMMENT'), ig_comments: get('INSTAGRAM', 'COMMENT'),
+      tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'),
       queue,
     };
   }

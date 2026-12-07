@@ -44,7 +44,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 ### FR-2 Hộp thư (tương đương Hộp thư Meta)
 - **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
   - *Chưa đọc* = nhân viên phụ trách chưa xem: mở hội thoại chỉ đánh dấu đã đọc khi người mở là người phụ trách (hội thoại bình luận: ai mở cũng tính). Admin/nhân viên khác xem, hoặc page trả lời từ Meta, không làm mất chưa đọc; hội thoại được giao (tự động / chuyển) cho sale mới luôn thành chưa đọc với sale đó, kể cả khi trước đó đã có người đọc; nút phong bì vẫn đánh dấu tay được.
-- **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Instagram*, *Bình luận Facebook*, *Bình luận Instagram* — mỗi tab hiển thị số chưa đọc. (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
+- **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *TikTok*, *Bình luận Facebook*, *Bình luận TikTok* — mỗi tab hiển thị số chưa đọc. Doanh nghiệp không dùng Instagram nên ẩn các tab Instagram (kênh vẫn còn trong code). Tab TikTok báo "Chưa kết nối TikTok" cho tới khi nối tài khoản TikTok doanh nghiệp (FR-9.3). (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
   - Nhãn trong danh sách hội thoại gọn, chữ nhỏ: không hiện "Chờ giao"; người phụ trách hiện **Tên** (không họ); "Khách mới" → **New**, "Trả lời quảng cáo" → **QC** (chip quảng cáo cũng là QC, tên QC ở tooltip), "Đủ thông tin" → **Đủ TT**; hội thoại bình luận → **cmt** / **cmt QC**, DM mở từ bình luận → **từ cmt**.
   - Bình luận đã được nhắn riêng (đã chuyển thành tin nhắn Messenger) không còn hiện trong hộp thư (tab Tất cả / Messenger, không tính vào số chưa đọc) — xử lý ở cuộc trò chuyện Messenger; vẫn xem được trong tab Bình luận (theo bài viết).
   - Tin nhắn riêng tự động bị Meta từ chối vì lý do tạm thời (#10: ứng dụng khác như Meta AI đang giữ đoạn chat Messenger của khách; Meta quá tải / giới hạn) thì tự gửi lại sau 2, 5, 15, 30, 60, 120, 240 phút (gửi vào bình luận mới nhất còn nhắn riêng được, trong 7 ngày); gửi được thì nối với cuộc Messenger như bình thường. Ghi chú hệ thống chỉ khi lỗi lần đầu và khi bỏ cuộc. Meta báo #10900 (ứng dụng khác như Meta AI / Business Suite đã nhắn riêng) → coi như đã nhắn riêng, bình luận rời hộp thư như trên.
@@ -126,6 +126,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 
 ### FR-9 Mở rộng kênh (Phase 2+)
 - **FR-9.1** Kênh được trừu tượng qua `ChannelAdapter` (`parseWebhook`, `sendMessage`, `getProfile`); thêm Instagram DM, bình luận FB/IG, Zalo OA chỉ cần thêm adapter + đăng ký.
+- **FR-9.3** TikTok (kênh `TIKTOK`): tin nhắn và bình luận video của tài khoản TikTok doanh nghiệp, cùng giao diện hộp thư / bình luận — chờ nối TikTok Business API.
 - **FR-9.2** Bình luận FB (webhook `feed`): mỗi bài viết + người bình luận là 1 hội thoại kiểu `COMMENT`; trả lời công khai hoặc nhắn riêng (private reply).
 
 ## 4. Yêu cầu phi chức năng

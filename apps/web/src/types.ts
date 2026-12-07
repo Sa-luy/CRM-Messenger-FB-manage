@@ -5,7 +5,7 @@ export interface Label { id: string; name: string; color: string; system?: boole
 export interface Attachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; mime?: string; name?: string; size?: number }
 export interface Contact { id: string; name: string; avatarUrl: string | null; phone: string | null; address: string | null; externalId: string; lastAssigneeId: string | null; createdAt: string }
 export interface Conversation {
-  id: string; channel: 'MESSENGER' | 'INSTAGRAM'; type: 'DM' | 'COMMENT';
+  id: string; channel: 'MESSENGER' | 'INSTAGRAM' | 'TIKTOK'; type: 'DM' | 'COMMENT';
   status: 'QUEUED' | 'OPEN' | 'DONE' | 'ARCHIVED' | 'SPAM';
   starred: boolean; unreadCount: number; lastMessageAt: string; lastMessagePreview: string | null; lastMessageFromPage: boolean;
   lastCustomerMessageAt: string | null; awaitingReply: boolean; negative: { at: string; words: string | null; text: string | null } | null; adId: string | null; adTitle: string | null; adImage: string | null; adUrl: string | null; adAt: string | null; queuedAt: string | null; createdAt: string;
@@ -36,7 +36,7 @@ export interface Lead {
 }
 export interface Page { id: string; externalId: string; name: string; pictureUrl: string | null; isActive: boolean; channel: string }
 export interface QuickReply { id: string; shortcut: string; text: string; ownerId: string | null; shared: boolean; mine: boolean }
-export interface Counts { all: number; messenger: number; instagram: number; fb_comments: number; ig_comments: number; queue: number }
+export interface Counts { all: number; messenger: number; instagram: number; tiktok: number; fb_comments: number; ig_comments: number; tt_comments: number; queue: number }
 
 export interface AppAlert {
   id: string; userId: string | null; kind: 'QUEUE' | 'BACKLOG' | 'WAIT' | 'REPORT';

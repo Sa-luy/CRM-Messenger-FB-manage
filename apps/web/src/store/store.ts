@@ -4,7 +4,7 @@ import { connectSocket, disconnectSocket } from '../api/socket';
 import { notify, notifyUrgent } from '../notify';
 import type { AgentStatus, AppAlert, Conversation, Counts, Label, Message, PresenceRow, QuickReply, User } from '../types';
 
-export type Tab = 'all' | 'messenger' | 'instagram' | 'fb_comments' | 'ig_comments';
+export type Tab = 'all' | 'messenger' | 'instagram' | 'tiktok' | 'fb_comments' | 'ig_comments' | 'tt_comments';
 export type Filter = '' | 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'done' | 'archived' | 'spam';
 
 interface State {
@@ -64,10 +64,11 @@ const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!(c.linkedConver
 function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'me'>): boolean {
   const tabs: Record<string, [Conversation['channel'], Conversation['type']]> = {
     messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
+    tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'],
   };
   const t = tabs[v.tab];
   if (t && (c.channel !== t[0] || c.type !== t[1])) return false;
-  if (v.tab !== 'fb_comments' && v.tab !== 'ig_comments' && movedToDm(c)) return false;
+  if (!v.tab.endsWith('_comments') && movedToDm(c)) return false;
   if (v.labelId && !c.labels?.some((l) => l.id === v.labelId)) return false;
   if (v.assigneeId && c.assigneeId !== v.assigneeId) return false;
   switch (v.filter) {
