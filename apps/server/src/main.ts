@@ -17,6 +17,9 @@ async function bootstrap() {
   const webDist = process.env.WEB_DIST ?? path.resolve(__dirname, '../../web/dist');
   if (fs.existsSync(path.join(webDist, 'index.html'))) {
     app.useStaticAssets(webDist, { index: false });
+    // Public privacy policy for the Meta app (static HTML so crawlers read it without JavaScript).
+    const privacy = path.join(webDist, 'privacy.html');
+    app.getHttpAdapter().getInstance().get(/^\/privacy\/?$/, (_req: unknown, res: { sendFile: (p: string) => void }) => res.sendFile(privacy));
     app.getHttpAdapter().getInstance().get(/^\/(?!api\/|socket\.io\/).*/, (_req: unknown, res: { sendFile: (p: string) => void }) =>
       res.sendFile(path.join(webDist, 'index.html')));
   }
