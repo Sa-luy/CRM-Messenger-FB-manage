@@ -179,12 +179,16 @@ export const useStore = create<State>((set, get) => ({
     if (!id) { history.replaceState(null, '', '/inbox'); return; }
     history.replaceState(null, '', `/inbox/${id}`);
     if (!get().messages[id]) await get().loadMessages(id);
-    const c = get().conversations.find((x) => x.id === id);
+    let c = get().conversations.find((x) => x.id === id);
     if (!c) {
       const full = await api<Conversation>(`/conversations/${id}`).catch(() => null);
-      if (full) get().upsertConversation(full);
+      if (full) { get().upsertConversation(full); c = full; }
     }
-    if ((c?.unreadCount ?? 1) > 0) api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => undefined);
+    // spec: FR-2.1 — "chưa đọc" means the responsible sale has not seen it: opening a DM marks it read only for
+    // its assignee (an admin or another sale just looking keeps it unread; the envelope button still works).
+    // Comment threads have no assignee, so anyone opening one reads it.
+    const mine = c && (c.type === 'COMMENT' || c.assigneeId === get().me?.id);
+    if (mine && c!.unreadCount > 0) api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => undefined);
   },
 
   async loadMessages(id) {
