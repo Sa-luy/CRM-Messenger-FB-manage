@@ -21,7 +21,12 @@ const graph = createServer(async (req, res) => {
   const json = body ? JSON.parse(body) : {};
   calls.push({ method: req.method, path, json });
   let out = {};
-  if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id) out = { recipient_id: 'PSID_C1', message_id: `m_priv_${calls.length}` };
+  // C9: Meta AI holds the customer's Messenger thread for the first two tries (#10), then lets go
+  if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id === 'PAGE1_POST1_C9' && calls.filter((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C9').length <= 2) {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ error: { message: '(#10) Another app is controlling this thread now.', code: 10 } }));
+  }
+  if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id) out = { recipient_id: json.recipient.comment_id === 'PAGE1_POST1_C9' ? 'PSID_C9' : 'PSID_C1', message_id: `m_priv_${calls.length}` };
   else if (req.method === 'POST' && path.endsWith('/comments')) out = { id: `${path.split('/')[0]}_reply` };
   else if (req.method === 'POST') out = { success: true };
   else if (path === 'PAGE1_POST1') out = { message: 'Combo điện mặt trời 10kWh — giảm 20% tháng này', permalink_url: 'https://www.facebook.com/PAGE1/posts/POST1', is_published: false };
@@ -114,5 +119,17 @@ const fbc = (await call('/conversations?tab=fb_comments', { token: admin })).bod
 const counts = (await call('/conversations/counts', { token: admin })).body;
 ok(!all.some((x) => x.id === thread.id) && all.some((x) => x.id === dmId) && fbc.some((x) => x.id === thread.id), 'moved-to-DM comment thread hidden from the inbox, kept for the post view');
 ok(counts.all === all.filter((x) => x.unreadCount > 0).length, `inbox badge leaves the moved comment thread out (${JSON.stringify(counts)} vs ${all.filter((x) => x.unreadCount > 0).length})`);
+
+// 9) private message refused while another app holds the thread (#10) → tried again automatically until it goes through
+// (server started with PRIVATE_RETRY_DELAYS=1,1,1 → retries a second apart, checked every 15 s)
+await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C9', from: { id: 'U9', name: 'Trần Thị Chín' }, message: 'tư vấn giúp em' });
+const t9 = await until(async () => (await call('/conversations?tab=fb_comments', { token: admin })).body.items?.find((x) => x.contact?.name === 'Trần Thị Chín'));
+const note9 = await until(async () => (await call(`/conversations/${t9.id}/messages`, { token: admin })).body.find?.((m) => m.direction === 'SYSTEM' && m.text.includes('sẽ tự gửi lại')));
+ok(!!note9, 'failed private message (#10) says it will be retried');
+const dm9 = await until(async () => (await call(`/conversations/${t9.id}`, { token: admin })).body.linkedConversationId, 60000);
+const tries9 = calls.filter((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C9').length;
+ok(!!dm9 && tries9 === 3, `private message retried until sent, then linked to the DM (${tries9} tries)`);
+const after9 = calls.length; await sleep(16000);
+ok(!calls.slice(after9).some((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C9'), 'no more tries once it went through');
 
 graph.close();

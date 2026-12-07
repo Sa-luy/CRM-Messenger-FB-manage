@@ -60,6 +60,9 @@ export class Conversation {
   /** COMMENT: the commenter already got the automatic private message / public reply for this post (once each). */
   @Column({ type: Date, nullable: true }) privateRepliedAt: Date | null;
   @Column({ type: Date, nullable: true }) publicRepliedAt: Date | null;
+  /** FR-1.8 — the automatic private message failed for a passing reason: next try at, tries so far. */
+  @Column({ type: Date, nullable: true }) privateRetryAt: Date | null;
+  @Column({ type: 'int', default: 0 }) privateRetries: number;
   @Column({ type: Date, nullable: true }) firstResponseAt: Date | null;
   /** FR-6.6 — set when marked DONE, cleared on reopen. */
   @Column({ type: Date, nullable: true }) closedAt: Date | null;

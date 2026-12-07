@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Injectable, Logger, NotFoundExce
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
-import { MoreThan, Not, IsNull, Repository } from 'typeorm';
+import { LessThanOrEqual, MoreThan, Not, IsNull, Repository } from 'typeorm';
 import { Contact, Conversation, Message, Page } from '../../database/entities';
 import { AuthUser, CurrentUser } from '../../common/auth.decorators';
 import { Events } from '../../common/events';
@@ -10,7 +10,7 @@ import { preview } from '../../common/text.util';
 import { findNegative } from '../../common/negative';
 import { addSystemMessage } from '../../database/system-message';
 import { CommentEvent } from '../channels/core/channel.types';
-import { GraphClient } from '../channels/facebook/graph.client';
+import { GraphClient, GraphError } from '../channels/facebook/graph.client';
 import { PagesService } from '../pages/pages.service';
 import { MediaService } from '../media/media.service';
 import { SettingsService } from '../settings/settings.service';
@@ -22,6 +22,22 @@ interface PostInfo { text: string | null; image: string | null; url: string; isA
 const POST_TTL = 10 * 60_000;
 /** Contacts made from comments: Facebook gives the commenter's id, not their Messenger id (PSID). */
 const commenterId = (fromId: string) => `c:${fromId}`;
+
+/**
+ * FR-1.8 — when the automatic private message fails for a passing reason (#10: another app, e.g. Meta AI, holds the
+ * customer's Messenger thread for now; Meta busy / rate limited), it is tried again after these delays (minutes).
+ * PRIVATE_RETRY_DELAYS (seconds, comma separated) overrides them for tests.
+ */
+const RETRY_MINUTES = [2, 5, 15, 30, 60, 120, 240];
+const retryDelays = () => process.env.PRIVATE_RETRY_DELAYS?.split(',').map((x) => Number(x) * 1000) ?? RETRY_MINUTES.map((m) => m * 60_000);
+const minutes = (ms: number) => (ms >= 60_000 ? `${Math.round(ms / 60_000)} phút` : `${Math.round(ms / 1000)} giây`);
+export function retryablePrivateError(err: any): boolean {
+  if (err instanceof GraphError) {
+    const code = (err.body as any)?.error?.code;
+    return err.status >= 500 || [1, 2, 4, 10, 17, 32, 613].includes(code);
+  }
+  return !(err instanceof BadRequestException); // network trouble yes, our own refusals (7 days, already sent) no
+}
 
 /** Why a comment is hidden automatically ('' = keep it visible). */
 export function hideReason(text: string | undefined, s: { hidePhone: boolean; hideNegative: boolean }, negativeKeywords: string[]): string {
@@ -122,7 +138,9 @@ export class CommentsService {
     const fail = (what: string) => (err: Error) =>
       addSystemMessage(this.messages, this.events, conv.id, `⚠️ Không ${what} được: ${err.message}`).then(() => undefined);
     // once per commenter and post, so a customer writing three comments gets one message
-    if (s.privateReply && !conv.privateRepliedAt) await this.privateReply(page, conv, msg, fillName(s.privateText, contact.name), null).catch(fail('tự nhắn riêng'));
+    if (s.privateReply && !conv.privateRepliedAt) {
+      await this.privateReply(page, conv, msg, fillName(s.privateText, contact.name), null).catch((err) => this.privateFailed(conv, err, 0));
+    }
     if (!reason && s.publicReply && !conv.publicRepliedAt) await this.publicReply(page, conv, msg, fillName(s.publicText, contact.name), null).catch(fail('tự trả lời bình luận'));
     if (reason) await this.setHidden(page, conv, msg, true, null, reason).catch(fail('tự ẩn bình luận'));
   }
@@ -136,7 +154,7 @@ export class CommentsService {
       recipient: { comment_id: msg.externalId }, message: { text },
     });
     await this.messages.update({ id: msg.id }, { privateReplied: true });
-    await this.convs.update({ id: conv.id }, { privateRepliedAt: new Date() });
+    await this.convs.update({ id: conv.id }, { privateRepliedAt: new Date(), privateRetryAt: null });
     const senderName = actor ? actor.name : `${page.name} (tự động)`;
     let dm: string | null = null;
     if (r.recipient_id) {
@@ -150,6 +168,51 @@ export class CommentsService {
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: msg.id });
     this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
     return dm;
+  }
+
+  /** FR-1.8 — the automatic private message failed (`tries` = retries already made): plan the next try or give up. */
+  private async privateFailed(conv: Conversation, err: any, tries: number) {
+    const delays = retryDelays();
+    const again = retryablePrivateError(err) && tries < delays.length;
+    await this.convs.update({ id: conv.id }, { privateRetries: tries, privateRetryAt: again ? new Date(Date.now() + delays[tries]) : null });
+    // one note when it first fails and one when we stop, not one per try
+    const text = again
+      ? (tries === 0 ? `⚠️ Không tự nhắn riêng được: ${err.message} — sẽ tự gửi lại sau ${minutes(delays[0])} (tối đa ${delays.length} lần).` : null)
+      : tries === 0
+        ? `⚠️ Không tự nhắn riêng được: ${err.message}`
+        : `⚠️ Đã tự gửi lại ${tries} lần, vẫn không nhắn riêng được: ${err.message} — có thể bấm "Nhắn riêng" để thử tay.`;
+    if (text) await addSystemMessage(this.messages, this.events, conv.id, text);
+  }
+
+  private retrying = false;
+
+  /** FR-1.8 — try the failed automatic private messages again when their time comes. */
+  @Interval(15_000)
+  async retryPrivate() {
+    if (this.retrying) return;
+    this.retrying = true;
+    try {
+      const due = await this.convs.find({ where: { type: 'COMMENT', privateRepliedAt: IsNull(), privateRetryAt: LessThanOrEqual(new Date()) }, relations: { page: true, contact: true }, take: 20 });
+      for (const conv of due) {
+        const s = this.settings.get('comments');
+        const tries = conv.privateRetries + 1;
+        await this.convs.update({ id: conv.id }, { privateRetryAt: null, privateRetries: tries });
+        if (!s.enabled || !s.privateReply || conv.status === 'SPAM' || !conv.page?.isActive) continue;
+        // Meta: one private message per comment, within 7 days — use the customer's newest comment that can still get one
+        const msg = await this.messages.findOne({
+          where: { conversationId: conv.id, direction: 'IN', externalId: Not(IsNull()), deleted: false, privateReplied: false, createdAt: MoreThan(new Date(Date.now() - 7 * 24 * 3600_000)) },
+          order: { createdAt: 'DESC' },
+        });
+        if (!msg) continue;
+        await this.privateReply(conv.page, conv, msg, fillName(s.privateText, conv.contact?.name), null)
+          .then(() => this.log.log(`private reply ${conv.id} sent on try ${tries + 1}`))
+          .catch((err) => this.privateFailed(conv, err, tries));
+      }
+    } catch (e) {
+      this.log.error(e);
+    } finally {
+      this.retrying = false;
+    }
   }
 
   /** Public answer under the comment (replying to an answer goes into the same Facebook thread). */

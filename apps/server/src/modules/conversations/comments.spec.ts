@@ -1,5 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
+import { GraphError } from '../channels/facebook/graph.client';
 import { FacebookAdapter } from '../channels/facebook/facebook.adapter';
-import { fillName, hideReason } from './comments.service';
+import { fillName, hideReason, retryablePrivateError } from './comments.service';
 
 describe('Facebook comments (FR-1.8)', () => {
   const adapter = new FacebookAdapter({} as never, { register: () => undefined } as never);
@@ -26,5 +28,21 @@ describe('Facebook comments (FR-1.8)', () => {
   it('fills the commenter name', () => {
     expect(fillName('Chào {name} ạ, {name}', 'Bình')).toBe('Chào Bình ạ, Bình');
     expect(fillName('Chào {name}', null)).toBe('Chào anh/chị');
+  });
+});
+
+describe('retryablePrivateError (FR-1.8 private message retry)', () => {
+  const graph = (code: number, status = 400) => new GraphError('x', status, { error: { code } });
+  it('retries while another app holds the thread, Meta is busy or the network failed', () => {
+    expect(retryablePrivateError(graph(10))).toBe(true);
+    expect(retryablePrivateError(graph(2))).toBe(true);
+    expect(retryablePrivateError(graph(1, 500))).toBe(true);
+    expect(retryablePrivateError(new Error('fetch failed'))).toBe(true);
+  });
+  it('does not retry what will never work', () => {
+    expect(retryablePrivateError(graph(10900))).toBe(false); // already replied to this comment
+    expect(retryablePrivateError(graph(100))).toBe(false);
+    expect(retryablePrivateError(graph(551))).toBe(false);
+    expect(retryablePrivateError(new BadRequestException('Bình luận đã quá 7 ngày'))).toBe(false);
   });
 });
