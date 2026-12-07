@@ -30,6 +30,8 @@ export class InboundService {
   private readonly log = new Logger(InboundService.name);
   /** contacts whose missing name was already looked up again since the server started */
   private readonly nameRetried = new Set<string>();
+  /** per-customer chain of events being handled (see handle) */
+  private readonly queues = new Map<string, Promise<unknown>>();
   constructor(
     @InjectRepository(Contact) private readonly contacts: Repository<Contact>,
     @InjectRepository(Conversation) private readonly convs: Repository<Conversation>,
@@ -54,7 +56,20 @@ export class InboundService {
     }
   }
 
-  async handle(e: InboundEvent) {
+  /**
+   * One customer's events are handled one at a time, across webhook calls and the sync: Meta often sends the ad
+   * referral and the first message in two requests at the same moment, which used to create the contact twice.
+   */
+  handle(e: InboundEvent) {
+    const key = `${e.pageExternalId}:${e.contactExternalId}`;
+    const run = (this.queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => this.handleOne(e));
+    this.queues.set(key, run);
+    const done = () => { if (this.queues.get(key) === run) this.queues.delete(key); };
+    run.then(done, done);
+    return run;
+  }
+
+  private async handleOne(e: InboundEvent) {
     const page = await this.pages.findByExternalId(e.pageExternalId);
     if (!page) return this.log.warn(`Event for unknown page ${e.pageExternalId}`);
 
@@ -251,7 +266,14 @@ export class InboundService {
       } catch (err) {
         this.log.warn(`profile lookup failed for ${contactExternalId}: ${err.message}`);
       }
-      contact = await this.contacts.save(contact);
+      const fresh = contact;
+      // another server process (or a path outside handle) may have created it meanwhile: use that one
+      contact = await this.contacts.save(fresh).catch(async (err) => {
+        const other = await this.contacts.findOneBy({ pageId: page.id, externalId: contactExternalId });
+        if (!other) throw err;
+        if (fresh.name && (!other.name || other.name === DEFAULT_CONTACT_NAME)) await this.contacts.update({ id: other.id }, { name: fresh.name, avatarUrl: fresh.avatarUrl ?? other.avatarUrl });
+        return this.contacts.findOneByOrFail({ id: other.id });
+      });
     }
     let conv = await this.convs.findOne({ where: { contactId: contact.id, type: 'DM' }, order: { createdAt: 'DESC' } });
     let isNew = false;

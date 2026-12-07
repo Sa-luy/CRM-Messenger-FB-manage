@@ -26,9 +26,9 @@ export const DEFAULT_SETTINGS = {
   'comments': {
     enabled: true,
     privateReply: true,
-    privateText: 'Dạ chào {name}, shop đã nhận được bình luận của anh/chị ạ. Anh/chị cho shop xin số điện thoại và khu vực để shop tư vấn và báo giá chi tiết nhé ❤️',
+    privateText: 'Dạ chào {name}, shop đã nhận được bình luận của anh/chị ạ. Anh/chị cho shop xin số điện thoại và khu vực để shop tư vấn và báo giá chi tiết nhé.',
     publicReply: true,
-    publicText: 'Dạ shop đã inbox {name} rồi ạ, anh/chị kiểm tra tin nhắn giúp shop nhé ❤️',
+    publicText: 'Dạ shop đã inbox {name} rồi ạ, anh/chị kiểm tra tin nhắn giúp shop nhé.',
     hidePhone: true,
     hideNegative: true,
     maxAgeMinutes: 60,

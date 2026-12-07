@@ -30,6 +30,8 @@ function webhook(psid, mid, text, extra = {}) {
 
 const admin = (await call('/auth/login', { method: 'POST', json: { email: 'admin@example.com', password: 'admin123' } })).body.token;
 ok(!!admin, 'admin login');
+// routing does not assign outside working hours (default lunch break 12:00–13:00): keep the test independent of the clock
+await call('/settings', { token: admin, method: 'PUT', json: { 'routing.workHours': { enabled: false } } });
 
 // verify GET
 const v = await fetch(BASE + '/api/webhooks/facebook?hub.mode=subscribe&hub.verify_token=my-verify-token&hub.challenge=42');
