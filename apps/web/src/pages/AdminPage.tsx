@@ -181,18 +181,30 @@ function MetaApp() {
   );
 }
 
+/** Facebook permission → what it is called in the Facebook dialog / what it is for here. */
+const FB_PERMS: Record<string, string> = {
+  pages_show_list: 'Hiển thị danh sách Trang',
+  pages_messaging: 'Quản lý và truy cập tin nhắn của Trang',
+  pages_manage_metadata: 'Quản lý cài đặt Trang (webhook)',
+  pages_read_engagement: 'Đọc nội dung và tương tác trên Trang',
+  pages_read_user_content: 'Đọc nội dung người dùng trên Trang (bình luận)',
+  pages_manage_engagement: 'Quản lý bình luận (trả lời, ẩn)',
+  business_management: 'Quản lý doanh nghiệp (page trong Business Manager)',
+};
+
 type FoundPage = { id: string; name: string; pictureUrl: string | null; canMessage: boolean; connected: boolean };
 
 function FacebookConnect({ onDone }: { onDone: () => void }) {
   const params = new URLSearchParams(location.search);
   const [key] = useState(params.get('fb'));
   const [msg, setMsg] = useState(params.get('fbError') ?? '');
+  const [missing] = useState((params.get('missing') ?? '').split(',').filter(Boolean));
   const [found, setFound] = useState<FoundPage[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (params.has('fb') || params.has('fbError')) history.replaceState(null, '', '/admin/pages');
+    if (params.has('fb') || params.has('fbError') || params.has('missing')) history.replaceState(null, '', '/admin/pages');
     if (!key) return;
     api<FoundPage[]>(`/facebook-login/sessions/${key}`).then((r) => {
       setFound(r); setSel(new Set(r.filter((p) => !p.connected && p.canMessage).map((p) => p.id)));
@@ -221,6 +233,14 @@ function FacebookConnect({ onDone }: { onDone: () => void }) {
         <button className="btn primary" onClick={login}>Kết nối bằng Facebook</button>
         <span className="muted small">Đăng nhập Facebook, tích các fanpage cần dùng — không phải copy token.</span>
       </div>
+      {missing.length > 0 && (
+        <div className="warn-box small">
+          <b>⚠ Facebook chưa cấp đủ quyền</b> — thiếu:
+          <ul>{missing.map((m) => <li key={m}>{FB_PERMS[m] ?? m} <code>{m}</code></li>)}</ul>
+          Thiếu quyền bình luận thì không đọc / trả lời / ẩn được bình luận. Bấm "Kết nối bằng Facebook" lại, chọn
+          <i> Chỉnh sửa quyền truy cập</i> và bật đủ các quyền trên.
+        </div>
+      )}
       {found && found.length > 0 && (
         <>
           <table className="table"><tbody>{found.map((p) => (
@@ -258,7 +278,7 @@ function Pages() {
       <h4>Fanpage</h4>
       <FacebookConnect onDone={load} />
       <p className="muted small">
-        Hoặc nhập tay: lấy Page Access Token dài hạn từ Graph API Explorer hoặc System User trong Business Manager (quyền <code>pages_messaging</code>, <code>pages_manage_metadata</code>, <code>pages_show_list</code>).
+        Hoặc nhập tay: lấy Page Access Token dài hạn từ Graph API Explorer hoặc System User trong Business Manager (quyền {Object.keys(FB_PERMS).map((k, i) => <span key={k}>{i ? ', ' : ''}<code>{k}</code></span>)}).
       </p>
       <form className="row gap wrap" onSubmit={connect}>
         <input placeholder="Page ID" required value={f.pageId} onChange={(e) => setF({ ...f, pageId: e.target.value })} />

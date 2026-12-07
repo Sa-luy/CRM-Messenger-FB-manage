@@ -29,7 +29,8 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 
 ### FR-1 Kết nối Fanpage Facebook
 - **FR-1.1** Admin phải có thể thêm một fanpage bằng `Page ID` + `Page Access Token` (long-lived), hệ thống kiểm tra token bằng Graph API (`GET /{page-id}?fields=name,picture`) trước khi lưu.
-- **FR-1.2** Khi thêm fanpage, hệ thống phải đăng ký app vào page (`POST /{page-id}/subscribed_apps`, fields `messages, messaging_postbacks, message_reads, message_deliveries, messaging_referrals, message_echoes`).
+  - Nút "Kết nối bằng Facebook" xin đủ quyền (tin nhắn, cài đặt Trang, đọc/quản lý bình luận, Business Manager) với `auth_type=rerequest` để Facebook hỏi lại quyền từng bị bỏ tích; sau khi đăng nhập hệ thống đọc `me/permissions` và cảnh báo danh sách quyền còn thiếu.
+- **FR-1.2** Khi thêm fanpage, hệ thống phải đăng ký app vào page (`POST /{page-id}/subscribed_apps`, fields `messages, messaging_postbacks, message_reads, message_deliveries, messaging_referrals, message_echoes, feed`).
 - **FR-1.3** Hệ thống phải cung cấp webhook `GET /webhooks/facebook` để Meta xác minh (`hub.mode`, `hub.verify_token`, `hub.challenge`).
 - **FR-1.4** Với mọi `POST /webhooks/facebook`, hệ thống phải xác thực chữ ký `X-Hub-Signature-256` bằng App Secret; sai chữ ký → trả 403 và không xử lý.
 - **FR-1.5** Webhook phải trả `200` trong < 2 giây; xử lý sự kiện chạy bất đồng bộ.

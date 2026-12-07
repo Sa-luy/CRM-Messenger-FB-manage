@@ -60,6 +60,8 @@ export class FacebookLoginService {
     u.searchParams.set('state', state);
     u.searchParams.set('scope', (kind === 'pages' ? SCOPES : USER_SCOPES).join(','));
     u.searchParams.set('response_type', 'code');
+    // ask again for permissions the person declined (or unticked) on an earlier connect
+    if (kind === 'pages') u.searchParams.set('auth_type', 'rerequest');
     return { url: u.toString() };
   }
 
@@ -131,10 +133,23 @@ export class FacebookLoginService {
         }));
       const key = randomBytes(16).toString('hex');
       this.sessions.set(key, { userId: st.userId!, exp: Date.now() + TTL, pages: found });
-      return back({ fb: key });
+      const missing = await this.missingScopes(long.access_token);
+      return back(missing.length ? { fb: key, missing: missing.join(',') } : { fb: key });
     } catch (e: any) {
       this.log.warn(`OAuth failed: ${e.message}`);
       return back({ fbError: `Facebook báo lỗi: ${e.message}` });
+    }
+  }
+
+  /** Permissions we asked for that the person did not grant (unticked in the dialog, or declined earlier). */
+  private async missingScopes(userToken: string) {
+    try {
+      const r = await this.graph.request<{ data: { permission: string; status: string }[] }>('GET', 'me/permissions', userToken);
+      const granted = new Set(r.data.filter((p) => p.status === 'granted').map((p) => p.permission));
+      return SCOPES.filter((s) => !granted.has(s));
+    } catch (e: any) {
+      this.log.warn(`me/permissions failed: ${e.message}`);
+      return [];
     }
   }
 
