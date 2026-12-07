@@ -129,5 +129,14 @@ await sleep(1500);
 e1 = convE();
 ok(e1?.status !== 'DONE' && !!e1.salePending, `customer's first message brings it in (status ${e1?.status})`);
 
+// FR-2.1 — a conversation read by someone else becomes unread again for the sale it is handed to
+const email2 = `minh${Date.now()}@example.com`;
+const minh = (await call('/users', { token: admin, method: 'POST', json: { name: 'Minh', email: email2, password: 'secret123', maxConcurrent: 5 } })).body;
+await call(`/conversations/${convA.id}/read`, { token: admin, method: 'POST' });
+const readBefore = (await call(`/conversations/${convA.id}`, { token: admin })).body.unreadCount;
+await call(`/conversations/${convA.id}/assign`, { token: admin, method: 'POST', json: { userId: minh.id } });
+const handed = (await call(`/conversations/${convA.id}`, { token: admin })).body;
+ok(readBefore === 0 && handed.assigneeId === minh.id && handed.unreadCount === 1, `handed-over conversation is unread for the new sale (${readBefore} → ${handed.unreadCount})`);
+
 sock.disconnect();
 db.close();

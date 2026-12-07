@@ -201,7 +201,10 @@ export class RoutingService {
     // FR-4.12 — a manual transfer keeps the current state; an auto-assigned conversation is waiting for this sale only
     // when the customer actually wrote and no sale answered yet (a thread holding only the page's messages is not)
     const salePending = actor ? conv.salePending || conv.awaitingReply : conv.salePending;
-    await this.convs.update({ id: conv.id }, { assigneeId: userId, status: 'OPEN', queuedAt: null, salePending });
+    // FR-2.1 — unread means "the assignee has not seen it": a new assignee has not, whoever read it before (another
+    // sale, an admin) or whoever answered (Meta AI, Business Suite) — unless they take it themselves while looking at it
+    const unread = prev !== userId && actor?.id !== userId && conv.unreadCount === 0 ? { unreadCount: 1 } : {};
+    await this.convs.update({ id: conv.id }, { assigneeId: userId, status: 'OPEN', queuedAt: null, salePending, ...unread });
     await this.users.update({ id: userId }, { lastAssignedAt: new Date() });
     await this.contacts.update({ id: conv.contactId }, { lastAssigneeId: userId });
     const text = actor && actor.id !== userId
