@@ -55,7 +55,7 @@ const sortConvs = (list: Conversation[]) =>
 let countsTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** FR-1.8 — a comment thread already turned into a Messenger chat stays out of the inbox (it is handled in the DM). */
-const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!c.linkedConversationId;
+const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!(c.linkedConversationId || c.privateRepliedAt);
 
 /** Does a conversation pushed over the socket belong to the list the user is looking at? (mirrors the server filters) */
 function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'me'>): boolean {

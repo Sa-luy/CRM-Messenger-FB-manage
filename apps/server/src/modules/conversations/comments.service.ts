@@ -172,6 +172,14 @@ export class CommentsService {
 
   /** FR-1.8 — the automatic private message failed (`tries` = retries already made): plan the next try or give up. */
   private async privateFailed(conv: Conversation, err: any, tries: number) {
+    if (err instanceof GraphError && (err.body as any)?.error?.code === 10900) {
+      // #10900: another app (Meta AI, Business Suite) already messaged this commenter privately — the talk is in Messenger now
+      await this.messages.update({ conversationId: conv.id, direction: 'IN', privateReplied: false }, { privateReplied: true });
+      await this.convs.update({ id: conv.id }, { privateRepliedAt: new Date(), privateRetryAt: null, privateRetries: tries });
+      await addSystemMessage(this.messages, this.events, conv.id, '✉️ Khách đã được nhắn riêng từ ứng dụng khác của Meta (Meta AI / Business Suite) — tiếp tục trong Messenger.');
+      this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
+      return;
+    }
     const delays = retryDelays();
     const again = retryablePrivateError(err) && tries < delays.length;
     await this.convs.update({ id: conv.id }, { privateRetries: tries, privateRetryAt: again ? new Date(Date.now() + delays[tries]) : null });

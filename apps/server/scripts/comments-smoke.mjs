@@ -26,6 +26,10 @@ const graph = createServer(async (req, res) => {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ error: { message: '(#10) Another app is controlling this thread now.', code: 10 } }));
   }
+  if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id === 'PAGE1_POST1_C10') {
+    res.writeHead(400, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ error: { message: '(#10900) Activity already replied to', code: 10900 } }));
+  }
   if (req.method === 'POST' && path === 'PAGE1/messages' && json.recipient?.comment_id) out = { recipient_id: json.recipient.comment_id === 'PAGE1_POST1_C9' ? 'PSID_C9' : 'PSID_C1', message_id: `m_priv_${calls.length}` };
   else if (req.method === 'POST' && path.endsWith('/comments')) out = { id: `${path.split('/')[0]}_reply` };
   else if (req.method === 'POST') out = { success: true };
@@ -131,5 +135,13 @@ const tries9 = calls.filter((x) => x.json.recipient?.comment_id === 'PAGE1_POST1
 ok(!!dm9 && tries9 === 3, `private message retried until sent, then linked to the DM (${tries9} tries)`);
 const after9 = calls.length; await sleep(16000);
 ok(!calls.slice(after9).some((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C9'), 'no more tries once it went through');
+
+// 10) Meta AI already messaged the commenter privately (#10900) → counts as moved to Messenger, off the inbox, no retry
+await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C10', from: { id: 'U10', name: 'Lê Văn Mười' }, message: 'giá sao ạ' });
+const t10 = await until(async () => (await call('/conversations?tab=fb_comments', { token: admin })).body.items?.find((x) => x.contact?.name === 'Lê Văn Mười' && x.privateRepliedAt));
+const inbox10 = (await call('/conversations', { token: admin })).body.items;
+ok(!!t10 && !inbox10.some((x) => x.id === t10.id), 'comment already messaged by another Meta app (#10900) leaves the inbox');
+await sleep(16000);
+ok(calls.filter((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C10').length === 1, 'and is not retried');
 
 graph.close();

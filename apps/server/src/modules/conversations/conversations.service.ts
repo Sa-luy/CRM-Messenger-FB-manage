@@ -27,7 +27,7 @@ export interface ListQuery {
 /** Inbox queries & conversation actions. spec: FR-2.1–2.4, FR-2.8, FR-2.12, FR-4.9 */
 
 /** FR-1.8 — a COMMENT thread whose commenter was messaged privately: the conversation lives on in Messenger. */
-const MOVED_TO_DM = "c.type = 'COMMENT' AND c.linkedConversationId IS NOT NULL";
+const MOVED_TO_DM = "c.type = 'COMMENT' AND (c.linkedConversationId IS NOT NULL OR c.privateRepliedAt IS NOT NULL)";
 
 @Injectable()
 export class ConversationsService {
