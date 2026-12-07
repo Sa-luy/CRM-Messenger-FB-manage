@@ -49,6 +49,28 @@ const sortConvs = (list: Conversation[]) =>
 
 let countsTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Does a conversation pushed over the socket belong to the list the user is looking at? (mirrors the server filters) */
+function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'me'>): boolean {
+  const tabs: Record<string, [Conversation['channel'], Conversation['type']]> = {
+    messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
+  };
+  const t = tabs[v.tab];
+  if (t && (c.channel !== t[0] || c.type !== t[1])) return false;
+  if (v.labelId && !c.labels?.some((l) => l.id === v.labelId)) return false;
+  if (v.assigneeId && c.assigneeId !== v.assigneeId) return false;
+  switch (v.filter) {
+    case 'unread': return c.unreadCount > 0;
+    case 'starred': return !!c.starred;
+    case 'ad': return !!c.adId;
+    case 'mine': return c.assigneeId === v.me?.id;
+    case 'queue': return c.status === 'QUEUED';
+    case 'done': return c.status === 'DONE';
+    case 'archived': return c.status === 'ARCHIVED';
+    case 'spam': return c.status === 'SPAM';
+    default: return true;
+  }
+}
+
 export const useStore = create<State>((set, get) => ({
   me: null, myStatus: 'OFFLINE', presence: [], labels: [], quickReplies: [],
   tab: 'all', filter: '', labelId: '', assigneeId: '', q: '',
@@ -171,10 +193,20 @@ export const useStore = create<State>((set, get) => ({
   },
 
   upsertConversation(c) {
-    const me = get().me;
-    let list = get().conversations.filter((x) => x.id !== c.id);
-    const visible = me?.role === 'ADMIN' || c.assigneeId === me?.id || c.status === 'QUEUED' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
+    const { me, q, selectedId, conversations } = get();
+    const i = conversations.findIndex((x) => x.id === c.id);
+    const visible = me?.role === 'ADMIN' || c.assigneeId === me?.id || c.status === 'QUEUED' || c.type === 'COMMENT' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
     const hidden = ['ARCHIVED', 'SPAM'].includes(c.status) && !['archived', 'spam'].includes(get().filter);
+    // FR-2.3 — while searching, the results stay as they are: rows already shown are updated in place (no reordering),
+    // conversations that were not found are never pushed in (except the one being opened)
+    if (q.trim()) {
+      if (i >= 0) set({ conversations: visible && !hidden ? conversations.map((x) => (x.id === c.id ? c : x)) : conversations.filter((x) => x.id !== c.id) });
+      else if (c.id === selectedId && visible && !hidden) set({ conversations: [...conversations, c] });
+      return;
+    }
+    // a conversation that is not on screen yet only comes in when it belongs to the current tab / filter / label / staff
+    if (i < 0 && c.id !== selectedId && !matchesView(c, get())) return;
+    let list = conversations.filter((x) => x.id !== c.id);
     if (visible && !hidden) list = sortConvs([c, ...list]);
     set({ conversations: list });
   },
