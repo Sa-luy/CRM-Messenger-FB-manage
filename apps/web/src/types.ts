@@ -42,3 +42,20 @@ export interface AppAlert {
   id: string; userId: string | null; kind: 'QUEUE' | 'BACKLOG' | 'WAIT' | 'REPORT';
   title: string; body: string; conversationId: string | null; readAt: string | null; createdAt: string;
 }
+
+/** FR-1.8 — "Bình luận trên Facebook": one row per post. */
+export interface PostRow {
+  postId: string; pageId: string; pageName: string; text: string | null; image: string | null; url: string; isAd: boolean;
+  lastAt: string; lastFrom: string; lastPreview: string; unread: number; unanswered: number; commenters: number;
+}
+export interface CommentNode {
+  id: string; conversationId: string; externalId: string | null; fromPage: boolean;
+  author: { name: string; avatarUrl: string | null }; text: string | null; attachments: Attachment[] | null;
+  hidden: boolean; deleted: boolean; privateReplied: boolean; isNew: boolean; createdAt: string;
+  linkedConversationId: string | null; replies: CommentNode[];
+}
+export interface PostDetail {
+  post: { id: string; pageId: string; pageName: string; text: string | null; image: string | null; url: string; isAd: boolean;
+    reactions: number | null; comments: number | null; createdAt: string | null };
+  conversationIds: string[]; unread: number; comments: CommentNode[];
+}

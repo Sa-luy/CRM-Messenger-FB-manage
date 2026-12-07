@@ -18,7 +18,7 @@ function MailIcon({ open }: { open: boolean }) {
 }
 
 export default function ChatPanel({ id }: { id: string }) {
-  const { me, presence, conversations, messages, loadMessages, leadVersion, select, setSideOpen } = useStore();
+  const { me, presence, conversations, messages, loadMessages, leadVersion, select, setSideOpen, setQuery, selectPost } = useStore();
   const [more, setMore] = useState(false);
   const conv = conversations.find((c) => c.id === id);
   const list = messages[id] ?? [];
@@ -129,7 +129,12 @@ export default function ChatPanel({ id }: { id: string }) {
           </div>
           <div className="post-links">
             <a className="link" href={conv.post.url} target="_blank" rel="noreferrer">{conv.post.isAd ? 'Xem quảng cáo' : 'Xem bài viết'}</a>
-            {conv.linkedConversationId && <button className="link" onClick={() => select(conv.linkedConversationId!)}>{isComment ? 'Mở tin nhắn riêng' : 'Xem bình luận'}</button>}
+            {isComment
+              ? <>
+                  <button className="link" onClick={() => { setQuery({ tab: conv.channel === 'INSTAGRAM' ? 'ig_comments' : 'fb_comments' }); selectPost(conv.post!.id); }}>Xem cả bài</button>
+                  {conv.linkedConversationId && <button className="link" onClick={() => select(conv.linkedConversationId!)}>Mở tin nhắn riêng</button>}
+                </>
+              : <button className="link" onClick={() => { setQuery({ tab: conv.channel === 'INSTAGRAM' ? 'ig_comments' : 'fb_comments' }); selectPost(conv.post!.id); }}>Xem bình luận</button>}
           </div>
         </div>
       )}

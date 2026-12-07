@@ -34,6 +34,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       const user = this.auth.verify(String(client.handshake.auth?.token ?? ''));
       client.data.user = user;
       await client.join(`user:${user.id}`);
+      await client.join('everyone'); // FR-1.8 — comment threads are visible to every account
       if (user.role === 'ADMIN') await client.join('admins');
       if (user.role === 'ADMIN' || this.settings.get('routing.agentCanSeeQueue')) await client.join('queue');
       await this.presence.connect(user.id, client.id);
@@ -76,8 +77,9 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.events.emit(Events.AGENT_TYPING, { conversationId: conv.id, userId: user.id });
   }
 
-  private rooms(c: Pick<Conversation, 'assigneeId' | 'status'> & { contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
+  private rooms(c: Pick<Conversation, 'assigneeId' | 'status' | 'type'> & { contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
     const r = new Set<string>(['admins']);
+    if (c.type === 'COMMENT') r.add('everyone');
     if (c.assigneeId) r.add(`user:${c.assigneeId}`);
     if (c.status === 'QUEUED') r.add('queue');
     if (!c.assigneeId && c.contact?.lastAssigneeId) r.add(`user:${c.contact.lastAssigneeId}`);

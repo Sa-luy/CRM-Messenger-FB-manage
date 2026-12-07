@@ -25,5 +25,7 @@ export class Message {
   @Column({ default: false }) hidden: boolean;
   @Column({ default: false }) privateReplied: boolean;
   @Column({ default: false }) deleted: boolean;
+  /** FR-1.8 — comments: the Facebook id of the comment this one answers (null = top-level, or stored before this existed). */
+  @Column({ type: 'varchar', nullable: true }) parentExternalId: string | null;
   @CreateDateColumn() createdAt: Date;
 }

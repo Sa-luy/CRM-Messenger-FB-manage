@@ -97,7 +97,7 @@ export class CommentsService {
     const photo = e.photo ? await this.media.ingestRemote(e.photo, 'image', 'binh-luan.jpg').catch(() => null) : null;
     const msg = await this.messages.save(this.messages.create({
       conversationId: conv.id, externalId: e.commentId, direction: 'IN', senderType: 'CUSTOMER', senderName: contact.name,
-      text: e.text ?? null, attachments: photo ? [photo] : null, status: 'RECEIVED', ...(e.synced ? { createdAt: at } : {}),
+      text: e.text ?? null, attachments: photo ? [photo] : null, status: 'RECEIVED', parentExternalId: e.parentId ?? null, ...(e.synced ? { createdAt: at } : {}),
     }));
     await this.convs.update({ id: conv.id }, {
       lastMessageAt: at, lastCustomerMessageAt: at, lastMessagePreview: `💬 ${preview(e.text, photo ? [photo] : undefined)}`,
@@ -159,10 +159,10 @@ export class CommentsService {
     const who = { senderType: actor ? 'AGENT' as const : 'BOT' as const, senderUserId: actor?.id ?? null, senderName: actor ? actor.name : `${page.name} (tự động)` };
     const echo = await this.messages.findOneBy({ externalId: r.id }); // the feed webhook may have been faster
     let m: Message | null = echo;
-    if (echo) await this.messages.update({ id: echo.id }, who);
+    if (echo) await this.messages.update({ id: echo.id }, { ...who, parentExternalId: echo.parentExternalId ?? target.externalId });
     else {
       m = await this.messages.save(this.messages.create({
-        conversationId: conv.id, externalId: r.id, direction: 'OUT', ...who, text, status: 'SENT',
+        conversationId: conv.id, externalId: r.id, direction: 'OUT', ...who, text, status: 'SENT', parentExternalId: target.externalId,
       })).catch(() => null);
     }
     const now = new Date();
@@ -186,15 +186,44 @@ export class CommentsService {
   /** The page answered on Facebook itself: show it in the thread it belongs to. */
   private async onPageComment(page: Page, e: CommentEvent) {
     const parent = e.parentId ? await this.messages.findOneBy({ externalId: e.parentId }) : null;
-    if (!parent) return;
+    if (!parent) {
+      // a top-level comment by the page itself, on a post we follow: keep it with the post (FR-1.8 post view)
+      if (!e.parentId && e.postId && await this.convs.existsBy({ pageId: page.id, type: 'COMMENT', postId: e.postId })) {
+        const conv = await this.pageThread(page, e.postId);
+        const m = await this.messages.save(this.messages.create({
+          conversationId: conv.id, externalId: e.commentId, direction: 'OUT', senderType: 'AGENT',
+          senderName: `${page.name} (Facebook)`, text: e.text ?? null, status: 'SENT', ...(e.synced ? { createdAt: new Date(e.timestamp) } : {}),
+        })).catch(() => null);
+        if (m) this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: m.id });
+      }
+      return;
+    }
     const m = await this.messages.save(this.messages.create({
       conversationId: parent.conversationId, externalId: e.commentId, direction: 'OUT', senderType: 'AGENT',
-      senderName: `${page.name} (Facebook)`, text: e.text ?? null, status: 'SENT',
+      senderName: `${page.name} (Facebook)`, text: e.text ?? null, status: 'SENT', parentExternalId: e.parentId ?? null,
     })).catch(() => null); // our own reply, saved by publicReply in the meantime
     if (!m) return;
     await this.convs.update({ id: parent.conversationId }, { lastMessageAt: new Date(), lastMessagePreview: `💬 ${preview(e.text)}`, lastMessageFromPage: true, awaitingReply: false });
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: parent.conversationId, messageId: m.id });
     this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: parent.conversationId });
+  }
+
+  /**
+   * FR-1.8 — the page's own top-level comments on a post live in one ARCHIVED COMMENT conversation whose contact is
+   * the page itself: it never shows in the lists or counts, only in the post view.
+   */
+  async pageThread(page: Page, postId: string) {
+    const externalId = `p:${page.externalId}`;
+    const contact = await this.contacts.findOneBy({ pageId: page.id, externalId })
+      ?? await this.contacts.save(this.contacts.create({ pageId: page.id, channel: page.channel, externalId, name: page.name }))
+        .catch(async () => (await this.contacts.findOneBy({ pageId: page.id, externalId }))!);
+    const found = await this.convs.findOneBy({ contactId: contact.id, type: 'COMMENT', postId });
+    if (found) return found;
+    const any = await this.convs.findOneBy({ pageId: page.id, type: 'COMMENT', postId });
+    return this.convs.save(this.convs.create({
+      pageId: page.id, contactId: contact.id, channel: page.channel, type: 'COMMENT', status: 'ARCHIVED', lastMessageAt: new Date(),
+      postId, postText: any?.postText ?? null, postImage: any?.postImage ?? null, postUrl: any?.postUrl ?? null, postIsAd: any?.postIsAd ?? false,
+    }));
   }
 
   private async contact(page: Page, fromId: string, fromName?: string) {

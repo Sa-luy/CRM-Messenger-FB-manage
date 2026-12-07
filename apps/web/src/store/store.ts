@@ -18,6 +18,11 @@ interface State {
   conversations: Conversation[]; nextCursor: string | null; loadingList: boolean;
   counts: Counts | null;
   selectedId: string | null;
+  /** FR-1.8 — comment tabs show posts; the open one. */
+  selectedPostId: string | null;
+  selectPost(postId: string | null): void;
+  /** Bumped by socket events so the post list / open post can refetch (isComment: a COMMENT conversation changed). */
+  commentEvent: { n: number; conversationId: string; isComment: boolean };
   messages: Record<string, Message[]>;
   leadVersion: Record<string, number>;
   /** Customer panel shown as an overlay on narrow screens. */
@@ -76,6 +81,11 @@ export const useStore = create<State>((set, get) => ({
   tab: 'all', filter: '', labelId: '', assigneeId: '', q: '',
   conversations: [], nextCursor: null, loadingList: false, counts: null,
   selectedId: null, messages: {}, leadVersion: {}, sideOpen: false,
+  selectedPostId: null, commentEvent: { n: 0, conversationId: '', isComment: false },
+  selectPost(postId) {
+    if (postId) { set({ selectedId: null, sideOpen: false }); history.replaceState(null, '', '/inbox'); }
+    set({ selectedPostId: postId });
+  },
   setSideOpen(v) { set({ sideOpen: v }); },
   alerts: [], toasts: [],
   async loadAlerts() { set({ alerts: await api<AppAlert[]>('/alerts').catch(() => []) }); },
@@ -106,6 +116,8 @@ export const useStore = create<State>((set, get) => ({
     set({ me: users.find((u) => u.id === me.id) ?? (me as User), myStatus: me.status });
     await get().refreshCatalog();
     const s = connectSocket();
+    const bumpComment = (conversationId: string, isComment: boolean) =>
+      set({ commentEvent: { n: get().commentEvent.n + 1, conversationId, isComment } });
     s.on('connect', () => { get().loadConversations(); get().loadCounts(); api<PresenceRow[]>('/presence').then((presence) => set({ presence })); });
     s.on('presence.update', (e: { userId: string; status: AgentStatus }) => {
       if (e.userId === get().me?.id) set({ myStatus: e.status });
@@ -115,6 +127,7 @@ export const useStore = create<State>((set, get) => ({
       const me = get().me!;
       const before = get().conversations.find((x) => x.id === c.id);
       get().upsertConversation(c);
+      if (c.type === 'COMMENT') bumpComment(c.id, true);
       if (c.assigneeId === me.id && before?.assigneeId !== me.id) {
         notify('Cuộc trò chuyện mới được giao', c.contact?.name ?? 'Khách hàng', () => get().select(c.id));
       }
@@ -123,6 +136,7 @@ export const useStore = create<State>((set, get) => ({
     });
     s.on('message.new', (m: Message) => {
       get().upsertMessage(m);
+      bumpComment(m.conversationId, false);
       const conv = get().conversations.find((c) => c.id === m.conversationId);
       if (m.direction === 'IN') {
         if (get().selectedId === m.conversationId && !document.hidden) {
@@ -154,7 +168,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setQuery(p) {
-    set({ ...p, conversations: [], nextCursor: null } as Partial<State>);
+    set({ ...p, conversations: [], nextCursor: null, ...(p.tab && p.tab !== get().tab ? { selectedPostId: null } : {}) } as Partial<State>);
     get().loadConversations();
   },
 
@@ -175,6 +189,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async select(id) {
+    if (id) set({ selectedPostId: null });
     set({ selectedId: id, sideOpen: false });
     if (!id) { history.replaceState(null, '', '/inbox'); return; }
     history.replaceState(null, '', `/inbox/${id}`);

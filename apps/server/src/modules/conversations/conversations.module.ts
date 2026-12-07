@@ -1,3 +1,4 @@
+import { CommentPostsController, CommentPostsService } from './comment-posts';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Contact, Conversation, Label, Message, Note, Page } from '../../database/entities';
@@ -13,8 +14,8 @@ import { CommentSyncService, CommentsController, CommentsService } from './comme
 
 @Module({
   imports: [TypeOrmModule.forFeature([Contact, Conversation, Message, Note, Label, Page]), PagesModule, LabelsModule, RoutingModule],
-  controllers: [ConversationsController, MessageSyncController, CommentsController],
-  providers: [ConversationsService, InboundService, OutboundService, MessageSyncService, CommentsService, CommentSyncService],
+  controllers: [ConversationsController, MessageSyncController, CommentsController, CommentPostsController],
+  providers: [ConversationsService, InboundService, OutboundService, MessageSyncService, CommentsService, CommentSyncService, CommentPostsService],
   exports: [ConversationsService, InboundService, OutboundService, CommentsService],
 })
 export class ConversationsModule {}

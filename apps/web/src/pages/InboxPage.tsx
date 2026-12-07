@@ -4,6 +4,8 @@ import { useStore, Tab } from '../store/store';
 import ConversationList from '../components/inbox/ConversationList';
 import ChatPanel from '../components/inbox/ChatPanel';
 import CustomerPanel from '../components/inbox/CustomerPanel';
+import PostList from '../components/inbox/PostList';
+import PostPanel from '../components/inbox/PostPanel';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'Tất cả tin nhắn' },
@@ -15,14 +17,16 @@ const TABS: { key: Tab; label: string }[] = [
 
 export default function InboxPage() {
   const { id } = useParams();
-  const { tab, setQuery, counts, selectedId, select } = useStore();
+  const { tab, setQuery, counts, selectedId, select, selectedPostId } = useStore();
+  // FR-1.8 — comment tabs: posts with their comments, as in Business Suite
+  const posts = tab === 'fb_comments' || tab === 'ig_comments';
 
   useEffect(() => {
     if (id && id !== selectedId) select(id);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`inbox ${selectedId ? 'has-chat' : ''}`}>
+    <div className={`inbox ${selectedId || (posts && selectedPostId) ? 'has-chat' : ''}`}>
       <div className="inbox-main card">
         <div className="tabs">
           {TABS.map((t) => (
@@ -33,11 +37,13 @@ export default function InboxPage() {
           ))}
         </div>
         <div className="inbox-cols">
-          <ConversationList />
-          {selectedId ? <ChatPanel key={selectedId} id={selectedId} /> : <div className="empty-chat muted">Chọn một cuộc trò chuyện</div>}
+          {posts ? <PostList /> : <ConversationList />}
+          {posts && selectedPostId ? <PostPanel key={selectedPostId} postId={selectedPostId} />
+            : selectedId ? <ChatPanel key={selectedId} id={selectedId} />
+            : <div className="empty-chat muted">{posts ? 'Chọn một bài viết' : 'Chọn một cuộc trò chuyện'}</div>}
         </div>
       </div>
-      {selectedId && <CustomerPanel key={selectedId} id={selectedId} />}
+      {selectedId && !(posts && selectedPostId) && <CustomerPanel key={selectedId} id={selectedId} />}
     </div>
   );
 }
