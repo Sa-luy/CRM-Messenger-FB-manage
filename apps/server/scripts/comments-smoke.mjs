@@ -108,4 +108,11 @@ ok(!!(await until(async () => (await call(`/conversations/${thread.id}/messages`
 const queue = (await call('/conversations?filter=queue', { token: admin })).body.items;
 ok(!queue.some((x) => x.type === 'COMMENT'), 'comment threads are not in the queue');
 
+// 8) a comment thread already moved to Messenger is off the inbox (all / messenger tabs, badges) but stays in the comment tab
+const all = (await call('/conversations', { token: admin })).body.items;
+const fbc = (await call('/conversations?tab=fb_comments', { token: admin })).body.items;
+const counts = (await call('/conversations/counts', { token: admin })).body;
+ok(!all.some((x) => x.id === thread.id) && all.some((x) => x.id === dmId) && fbc.some((x) => x.id === thread.id), 'moved-to-DM comment thread hidden from the inbox, kept for the post view');
+ok(counts.all === all.filter((x) => x.unreadCount > 0).length, `inbox badge leaves the moved comment thread out (${JSON.stringify(counts)} vs ${all.filter((x) => x.unreadCount > 0).length})`);
+
 graph.close();

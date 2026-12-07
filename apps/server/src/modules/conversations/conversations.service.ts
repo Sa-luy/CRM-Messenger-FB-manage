@@ -25,6 +25,10 @@ export interface ListQuery {
 }
 
 /** Inbox queries & conversation actions. spec: FR-2.1–2.4, FR-2.8, FR-2.12, FR-4.9 */
+
+/** FR-1.8 — a COMMENT thread whose commenter was messaged privately: the conversation lives on in Messenger. */
+const MOVED_TO_DM = "c.type = 'COMMENT' AND c.linkedConversationId IS NOT NULL";
+
 @Injectable()
 export class ConversationsService {
   constructor(
@@ -90,6 +94,8 @@ export class ConversationsService {
       .leftJoinAndSelect('c.labels', 'labels');
     this.visibility(qb, u);
     this.tab(qb, q.tab);
+    // FR-1.8 — a comment thread that became a Messenger chat is handled there: off the inbox, kept in the post view only
+    if (q.tab !== 'fb_comments' && q.tab !== 'ig_comments') qb.andWhere(`NOT (${MOVED_TO_DM})`);
 
     const hidden: ConversationStatus[] = ['ARCHIVED', 'SPAM'];
     switch (q.filter) {
@@ -141,14 +147,15 @@ export class ConversationsService {
   /** Unread badges per tab. spec: FR-2.2 */
   async counts(u: AuthUser) {
     const qb = this.convs.createQueryBuilder('c').leftJoin('c.contact', 'contact')
-      .select('c.channel', 'channel').addSelect('c.type', 'type').addSelect('COUNT(*)', 'n')
+      .select('c.channel', 'channel').addSelect('c.type', 'type').addSelect(`CASE WHEN ${MOVED_TO_DM} THEN 1 ELSE 0 END`, 'moved').addSelect('COUNT(*)', 'n')
       .where('c.unreadCount > 0').andWhere("c.status NOT IN ('ARCHIVED','SPAM')");
     this.visibility(qb, u);
-    const rows = await qb.groupBy('c.channel').addGroupBy('c.type').getRawMany<{ channel: string; type: string; n: string }>();
-    const get = (ch: string, ty: string) => Number(rows.find((r) => r.channel === ch && r.type === ty)?.n ?? 0);
+    const rows = await qb.groupBy('c.channel').addGroupBy('c.type').addGroupBy(`CASE WHEN ${MOVED_TO_DM} THEN 1 ELSE 0 END`)
+      .getRawMany<{ channel: string; type: string; moved: string | number; n: string }>();
+    const get = (ch: string, ty: string) => rows.filter((r) => r.channel === ch && r.type === ty).reduce((s, r) => s + Number(r.n), 0);
     const queue = await this.convs.count({ where: { status: 'QUEUED' } });
     return {
-      all: rows.reduce((s, r) => s + Number(r.n), 0),
+      all: rows.filter((r) => !Number(r.moved)).reduce((s, r) => s + Number(r.n), 0), // FR-1.8 moved-to-DM comments are not in the inbox
       messenger: get('MESSENGER', 'DM'), instagram: get('INSTAGRAM', 'DM'),
       fb_comments: get('MESSENGER', 'COMMENT'), ig_comments: get('INSTAGRAM', 'COMMENT'),
       queue,

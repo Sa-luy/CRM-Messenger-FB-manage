@@ -54,6 +54,9 @@ const sortConvs = (list: Conversation[]) =>
 
 let countsTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** FR-1.8 — a comment thread already turned into a Messenger chat stays out of the inbox (it is handled in the DM). */
+const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!c.linkedConversationId;
+
 /** Does a conversation pushed over the socket belong to the list the user is looking at? (mirrors the server filters) */
 function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'me'>): boolean {
   const tabs: Record<string, [Conversation['channel'], Conversation['type']]> = {
@@ -61,6 +64,7 @@ function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId
   };
   const t = tabs[v.tab];
   if (t && (c.channel !== t[0] || c.type !== t[1])) return false;
+  if (v.tab !== 'fb_comments' && v.tab !== 'ig_comments' && movedToDm(c)) return false;
   if (v.labelId && !c.labels?.some((l) => l.id === v.labelId)) return false;
   if (v.assigneeId && c.assigneeId !== v.assigneeId) return false;
   switch (v.filter) {
@@ -215,7 +219,7 @@ export const useStore = create<State>((set, get) => ({
     const { me, q, selectedId, conversations } = get();
     const i = conversations.findIndex((x) => x.id === c.id);
     const visible = me?.role === 'ADMIN' || c.assigneeId === me?.id || c.status === 'QUEUED' || c.type === 'COMMENT' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
-    const hidden = ['ARCHIVED', 'SPAM'].includes(c.status) && !['archived', 'spam'].includes(get().filter);
+    const hidden = (['ARCHIVED', 'SPAM'].includes(c.status) && !['archived', 'spam'].includes(get().filter)) || (movedToDm(c) && c.id !== selectedId);
     // FR-2.3 — while searching, the results stay as they are: rows already shown are updated in place (no reordering),
     // conversations that were not found are never pushed in (except the one being opened)
     if (q.trim()) {
