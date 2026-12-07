@@ -54,6 +54,9 @@ const sortConvs = (list: Conversation[]) =>
 
 let countsTimer: ReturnType<typeof setTimeout> | undefined;
 
+const TOAST_MAX = 3;
+const TOAST_MS = 3 * 60_000;
+
 /** FR-1.8 — a comment thread already turned into a Messenger chat stays out of the inbox (it is handled in the DM). */
 const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!(c.linkedConversationId || c.privateRepliedAt);
 
@@ -159,7 +162,9 @@ export const useStore = create<State>((set, get) => ({
       if (e.conversationId) set({ leadVersion: { ...get().leadVersion, [e.conversationId]: (get().leadVersion[e.conversationId] ?? 0) + 1 } });
     });
     s.on('alert', (a: AppAlert) => {
-      set({ alerts: [a, ...get().alerts].slice(0, 50), toasts: [a, ...get().toasts].slice(0, 4) });
+      // FR-4.16 — at most 3 pop-ups (newest on top); each closes by hand or by itself after 3 minutes (still in the bell)
+      set({ alerts: [a, ...get().alerts].slice(0, 50), toasts: [a, ...get().toasts].slice(0, TOAST_MAX) });
+      setTimeout(() => get().dismissToast(a.id), TOAST_MS);
       notifyUrgent(a.title, a.body);
     });
     get().loadAlerts();

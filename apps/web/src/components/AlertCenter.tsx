@@ -8,6 +8,12 @@ const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1 ? 'vừa xong' : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.round(m / 60)} giờ trước` : new Date(iso).toLocaleDateString('vi-VN');
 };
+/** Clock time of an alert ("14:05", or "06/12 14:05" when not today) — it stays right while the alert sits on screen. */
+const clock = (iso: string) => {
+  const d = new Date(iso);
+  const hm = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString() ? hm : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
+};
 
 function useOpenAlert() {
   const nav = useNavigate();
@@ -41,7 +47,7 @@ export function AlertBell() {
           {alerts.length ? alerts.map((a) => (
             <button key={a.id} className={`alert-item k-${a.kind} ${a.readAt ? '' : 'unread'}`} onClick={() => { setOpen(false); go(a); }}>
               <span className="ic">{ICON[a.kind]}</span>
-              <span><b>{a.title}</b><small>{a.body}</small><i>{ago(a.createdAt)}</i></span>
+              <span><b>{a.title}</b><small>{a.body}</small><i>{clock(a.createdAt)} · {ago(a.createdAt)}</i></span>
             </button>
           )) : <p className="muted small" style={{ padding: 12 }}>Chưa có cảnh báo.</p>}
         </div>
@@ -50,7 +56,7 @@ export function AlertBell() {
   );
 }
 
-/** Pop-ups for alerts that just arrived; they stay until closed (urgent). */
+/** Pop-ups for alerts that just arrived: at most 3, closed by hand or after 3 minutes; all alerts stay in the bell. */
 export function AlertToasts() {
   const { toasts, dismissToast } = useStore();
   const go = useOpenAlert();
@@ -63,6 +69,7 @@ export function AlertToasts() {
           <div className="t" onClick={() => { dismissToast(a.id); go(a); }}>
             <b>{ICON[a.kind]} {a.title}</b>
             <span>{a.body}</span>
+            <time className="when" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString('vi-VN')}>{clock(a.createdAt)}</time>
           </div>
         </div>
       ))}
