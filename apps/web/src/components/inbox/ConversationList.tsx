@@ -66,8 +66,8 @@ export default function ConversationList() {
               </div>
               <div className="conv-preview">{c.lastMessageFromPage ? 'Bạn: ' : ''}{c.lastMessagePreview}</div>
               <div className="conv-meta">
-                {c.type === 'COMMENT' && <span className="tag cmt" title={c.post?.text ?? ''}>{c.post?.isAd ? '📣 Bình luận QC' : '💬 Bình luận'}</span>}
-                {c.type === 'DM' && c.origin && <span className="tag cmt" title={c.origin.text ?? ''}>💬 Từ bình luận{c.post?.isAd ? ' QC' : ''}</span>}
+                {c.type === 'COMMENT' && <span className="tag cmt" title={c.post?.text ?? ''}>{c.post?.isAd ? 'cmt QC' : 'cmt'}</span>}
+                {c.type === 'DM' && c.origin && <span className="tag cmt" title={c.origin.text ?? ''}>từ cmt{c.post?.isAd ? ' QC' : ''}</span>}
                 {c.negative && <span className="tag neg" title={`Từ khoá: ${c.negative.words}`}>⚠️ Tiêu cực</span>}
                 {c.status === 'DONE' && <span className="tag">Đã xong</span>}
                 {c.assignee && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}>{c.assignee.givenName ?? c.assignee.name}</span>}

@@ -43,7 +43,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 ### FR-2 Hộp thư (tương đương Hộp thư Meta)
 - **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
 - **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Instagram*, *Bình luận Facebook*, *Bình luận Instagram* — mỗi tab hiển thị số chưa đọc. (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
-  - Nhãn trong danh sách hội thoại gọn, chữ nhỏ: không hiện "Chờ giao"; người phụ trách hiện **Tên** (không họ); "Khách mới" → **New**, "Trả lời quảng cáo" → **QC** (chip quảng cáo cũng là QC, tên QC ở tooltip), "Đủ thông tin" → **Đủ TT**.
+  - Nhãn trong danh sách hội thoại gọn, chữ nhỏ: không hiện "Chờ giao"; người phụ trách hiện **Tên** (không họ); "Khách mới" → **New**, "Trả lời quảng cáo" → **QC** (chip quảng cáo cũng là QC, tên QC ở tooltip), "Đủ thông tin" → **Đủ TT**; hội thoại bình luận → **cmt** / **cmt QC**, DM mở từ bình luận → **từ cmt**.
 - **FR-2.3** Bộ lọc: *Chưa đọc*, *Ưu tiên (gắn sao)*, *Tin trả lời quảng cáo*, *Của tôi*, *Chưa giao*, *Đã xong*, theo nhãn, theo nhân viên (admin).
   - Tìm không phân biệt hoa/thường và dấu tiếng Việt ("vu" ra "Vũ", "gia" ra "giá") trên tên khách, SĐT và nội dung tin; tìm bằng số thì bỏ qua dấu chấm/cách/+84 ("0968 664 747" ra "0968.664.747"). Nhân viên chỉ tìm thấy hội thoại mình được xem.
   - Khi đang tìm, danh sách kết quả đứng yên: hội thoại đã hiện được cập nhật tại chỗ (không nhảy thứ tự), hội thoại mới có tin không được chèn vào. Khi không tìm, hội thoại mới chỉ được chèn nếu thuộc tab / bộ lọc / nhãn / nhân viên đang xem.
