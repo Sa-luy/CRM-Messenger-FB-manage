@@ -1,13 +1,18 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Brackets, In, LessThan, Repository } from 'typeorm';
+import { Brackets, In, LessThan, Repository, SelectQueryBuilder } from 'typeorm';
 import { Conversation, ConversationStatus, Label, Message, Note } from '../../database/entities';
 import { AuthUser } from '../../common/auth.decorators';
 import { Events } from '../../common/events';
 import { SettingsService } from '../settings/settings.service';
 import { LabelsService } from '../labels/labels.module';
 import { serializeConversation } from './conversation.serializer';
+import { fold } from '../../common/text.util';
+
+/** Vietnamese lowercase letters with diacritics and their plain letters, for SQL translate() (Postgres). */
+const VN_ACCENTED = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
+const VN_PLAIN = [...VN_ACCENTED].map((ch) => fold(ch)).join('');
 
 export interface ListQuery {
   tab?: 'all' | 'messenger' | 'instagram' | 'fb_comments' | 'ig_comments';
@@ -101,14 +106,7 @@ export class ConversationsService {
     if (!['archived', 'spam'].includes(q.filter ?? '')) qb.andWhere('c.status NOT IN (:...hidden)', { hidden });
     if (q.labelId) qb.innerJoin('c.labels', 'fl', 'fl.id = :labelId', { labelId: q.labelId });
     if (q.assigneeId && u.role === 'ADMIN') qb.andWhere('c.assigneeId = :aid', { aid: q.assigneeId });
-    if (q.q?.trim()) {
-      const like = `%${q.q.trim().toLowerCase()}%`;
-      const sub = this.messages.createQueryBuilder('m').select('1')
-        .where('m.conversationId = c.id').andWhere('LOWER(m.text) LIKE :q');
-      qb.andWhere(new Brackets((w) => {
-        w.where('LOWER(contact.name) LIKE :q').orWhere('contact.phone LIKE :q').orWhere(`EXISTS (${sub.getQuery()})`);
-      }), { q: like });
-    }
+    if (q.q?.trim()) this.search(qb, q.q.trim());
     if (q.cursor) qb.andWhere('c.lastMessageAt < :cursor', { cursor: new Date(q.cursor) });
     const limit = Math.min(Number(q.limit) || 30, 100);
     const rows = await qb.orderBy('c.lastMessageAt', 'DESC').take(limit).getMany();
@@ -116,6 +114,28 @@ export class ConversationsService {
       items: rows.map(serializeConversation),
       nextCursor: rows.length === limit ? rows[rows.length - 1].lastMessageAt?.toISOString() : null,
     };
+  }
+
+  /**
+   * FR-2.3 — search by customer name, phone or message text, ignoring case and Vietnamese diacritics
+   * ("vu" finds "Vũ", "gia" finds "giá"); a number finds a phone however it was written ("0968 664 747", "0968.664.747").
+   */
+  private search(qb: SelectQueryBuilder<Conversation>, raw: string) {
+    const pg = this.convs.manager.connection.options.type === 'postgres';
+    const folded = (col: string) => (pg ? `translate(LOWER(${col}), '${VN_ACCENTED}', '${VN_PLAIN}')` : `LOWER(${col})`);
+    const digitsOf = (col: string) => `regexp_replace(COALESCE(${col}, ''), '[^0-9]', '', 'g')`;
+    let digits = /[a-zA-ZÀ-ỹ]/.test(raw) ? '' : raw.replace(/\D/g, '');
+    if (digits.startsWith('84') && digits.length >= 11) digits = '0' + digits.slice(2);
+    const byDigits = pg && digits.length >= 4;
+    const sub = this.messages.createQueryBuilder('m').select('1').where('m.conversationId = c.id')
+      .andWhere(new Brackets((w) => {
+        w.where(`${folded('m.text')} LIKE :sq`);
+        if (byDigits) w.orWhere(`${digitsOf('m.text')} LIKE :sd`);
+      }));
+    qb.andWhere(new Brackets((w) => {
+      w.where(`${folded('contact.name')} LIKE :sq`).orWhere('contact.phone LIKE :sd').orWhere(`EXISTS (${sub.getQuery()})`);
+      if (byDigits) w.orWhere(`${digitsOf('contact.phone')} LIKE :sd`);
+    }), { sq: `%${pg ? fold(raw) : raw.toLowerCase()}%`, sd: `%${digits || raw}%` });
   }
 
   /** Unread badges per tab. spec: FR-2.2 */

@@ -44,6 +44,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 - **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
 - **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Instagram*, *Bình luận Facebook*, *Bình luận Instagram* — mỗi tab hiển thị số chưa đọc. (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
 - **FR-2.3** Bộ lọc: *Chưa đọc*, *Ưu tiên (gắn sao)*, *Tin trả lời quảng cáo*, *Của tôi*, *Chưa giao*, *Đã xong*, theo nhãn, theo nhân viên (admin).
+  - Tìm không phân biệt hoa/thường và dấu tiếng Việt ("vu" ra "Vũ", "gia" ra "giá") trên tên khách, SĐT và nội dung tin; tìm bằng số thì bỏ qua dấu chấm/cách/+84 ("0968 664 747" ra "0968.664.747"). Nhân viên chỉ tìm thấy hội thoại mình được xem.
 - **FR-2.4** Tìm kiếm theo tên khách, SĐT, nội dung tin nhắn.
 - **FR-2.5** Khung chat: hiển thị tin theo thời gian, phân biệt khách / nhân viên / bot / sự kiện hệ thống (vd “Đã giao cho Lan”), trạng thái đã gửi / đã nhận / đã xem.
 - **FR-2.6** Gửi & nhận: văn bản, emoji, ảnh, video, âm thanh (voice), file; xem ảnh phóng to, phát video/audio ngay trong khung chat, tải file.
