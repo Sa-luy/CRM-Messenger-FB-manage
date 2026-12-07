@@ -17,9 +17,16 @@ function workState(p?: PresenceRow, cap: number | null = null): { label: string;
   return { label: 'Online · rảnh', color: STATUS_COLOR.ONLINE };
 }
 
+/** spec: FR-6.1 — Họ / Tên; accounts made before the split show their full name cut at the last word. */
+function namesOf(u: User) {
+  if (u.givenName || u.familyName) return { familyName: u.familyName ?? '', givenName: u.givenName ?? '' };
+  const cut = u.name.trim().lastIndexOf(' ');
+  return { familyName: cut > 0 ? u.name.slice(0, cut) : '', givenName: u.name.trim().slice(cut + 1) };
+}
+
 function Agents() {
   const [users, setUsers] = useState<User[]>([]);
-  const [f, setF] = useState({ name: '', email: '', password: '', role: 'AGENT', maxConcurrent: 5 });
+  const [f, setF] = useState({ familyName: '', givenName: '', email: '', password: '', role: 'AGENT', maxConcurrent: 5 });
   const [err, setErr] = useState('');
   const load = () => api<User[]>('/users').then(setUsers);
   useEffect(() => { load(); }, []);
@@ -50,17 +57,17 @@ function Agents() {
 
   async function create(e: React.FormEvent) {
     e.preventDefault(); setErr('');
-    try { await api('/users', { method: 'POST', json: f }); setF({ name: '', email: '', password: '', role: 'AGENT', maxConcurrent: 5 }); load(); }
+    try { await api('/users', { method: 'POST', json: f }); setF({ familyName: '', givenName: '', email: '', password: '', role: 'AGENT', maxConcurrent: 5 }); load(); }
     catch (x: any) { setErr(x.message); }
   }
   const patch = (id: string, body: Partial<User> & { password?: string }) =>
     api(`/users/${id}`, { method: 'PATCH', json: body }).then(load).catch((x) => setErr(x.message));
   const me = useStore((s) => s.me);
-  const [edit, setEdit] = useState<{ id: string; name: string; email: string } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; familyName: string; givenName: string; email: string } | null>(null);
   async function saveEdit() {
     if (!edit) return;
     setErr('');
-    try { await api(`/users/${edit.id}`, { method: 'PATCH', json: { name: edit.name, email: edit.email } }); setEdit(null); load(); }
+    try { await api(`/users/${edit.id}`, { method: 'PATCH', json: { familyName: edit.familyName, givenName: edit.givenName, email: edit.email } }); setEdit(null); load(); }
     catch (x: any) { setErr(x.message); }
   }
   async function setStatusFor(id: string, status: string) {
@@ -76,7 +83,8 @@ function Agents() {
   return (
     <>
       <form className="row gap wrap" onSubmit={create}>
-        <input placeholder="Họ tên" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <input placeholder="Họ (vd: Nguyễn Thị)" value={f.familyName} onChange={(e) => setF({ ...f, familyName: e.target.value })} />
+        <input placeholder="Tên (vd: Lan)" required style={{ width: 110 }} value={f.givenName} onChange={(e) => setF({ ...f, givenName: e.target.value })} />
         <input placeholder="Email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <input placeholder="Mật khẩu (≥6)" type="password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
         <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="AGENT">Nhân viên</option><option value="ADMIN">Admin</option></select>
@@ -91,13 +99,14 @@ function Agents() {
         </p>
       )}
       <table className="table">
-        <thead><tr><th>Tên</th><th>Email</th><th>Trực tuyến</th>{moduleMode ? <th title="Khách đang chờ sale này trả lời / mức tối đa của module">Chưa trả lời</th> : <th>Đang xử lý</th>}<th title="% điểm tháng này ở trang Chấm điểm — dùng để chia khách khi chọn thuật toán “Theo điểm nhân viên”">Điểm</th><th>Vai trò</th><th title="Hệ thống tự chia khách mới cho người này khi họ online & còn chỗ">Nhận khách tự động</th>{!moduleMode && <th>Số hội thoại tối đa</th>}<th>Tài khoản</th><th></th></tr></thead>
+        <thead><tr><th>Họ</th><th>Tên</th><th>Email</th><th>Trực tuyến</th>{moduleMode ? <th title="Khách đang chờ sale này trả lời / mức tối đa của module">Chưa trả lời</th> : <th>Đang xử lý</th>}<th title="% điểm tháng này ở trang Chấm điểm — dùng để chia khách khi chọn thuật toán “Theo điểm nhân viên”">Điểm</th><th>Vai trò</th><th title="Hệ thống tự chia khách mới cho người này khi họ online & còn chỗ">Nhận khách tự động</th>{!moduleMode && <th>Số hội thoại tối đa</th>}<th>Tài khoản</th><th></th></tr></thead>
         <tbody>{users.map((u) => (
           <tr key={u.id}>
             {edit?.id === u.id
-              ? <><td><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></td>
+              ? <><td><input value={edit.familyName} placeholder="Họ" onChange={(e) => setEdit({ ...edit, familyName: e.target.value })} /></td>
+                  <td><input value={edit.givenName} placeholder="Tên" style={{ width: 90 }} onChange={(e) => setEdit({ ...edit, givenName: e.target.value })} /></td>
                   <td><input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></td></>
-              : <><td>{u.name}</td><td>{u.email}</td></>}
+              : <><td>{namesOf(u).familyName}</td><td><b>{namesOf(u).givenName}</b></td><td>{u.email}</td></>}
             <td className="nowrap">{(() => { const p = live(u.id); const st = workState(p, cap); return <><span className="dot" style={{ background: st.color }} /> {st.label}</>; })()}
               {u.isActive && <select className="mini-select" value="" title="Quản trị đặt trạng thái cho nhân viên" onChange={(e) => e.target.value && setStatusFor(u.id, e.target.value)}>
                 <option value="">Đặt…</option><option value="ONLINE">Đang có mặt</option><option value="BUSY">Bận</option><option value="AWAY">Vắng mặt</option><option value="OFFLINE">Offline</option>
@@ -115,7 +124,7 @@ function Agents() {
             <td className="nowrap">
               {edit?.id === u.id
                 ? <><button className="link" onClick={saveEdit}>Lưu</button>{' '}<button className="link" onClick={() => setEdit(null)}>Huỷ</button>{' '}</>
-                : <><button className="link" onClick={() => setEdit({ id: u.id, name: u.name, email: u.email })}>Sửa</button>{' '}</>}
+                : <><button className="link" onClick={() => setEdit({ id: u.id, ...namesOf(u), email: u.email })}>Sửa</button>{' '}</>}
               {u.id !== me?.id && <><button className={`link ${u.isActive ? 'danger' : ''}`} onClick={() => toggleLock(u)}>{u.isActive ? 'Khoá' : 'Mở khoá'}</button>{' '}</>}
               <button className="link" onClick={() => { const p = prompt('Mật khẩu mới (≥6 ký tự)'); if (p) patch(u.id, { password: p }); }}>Đổi mật khẩu</button>
             </td>
@@ -697,7 +706,7 @@ function Settings() {
       <h4>Đồng bộ tin nhắn</h4>
       <p className="muted small">Mỗi phút hệ thống đọc lại hội thoại mới trên Facebook để lấy các tin bị lỡ (kể cả tin AI của Meta hoặc Business Suite trả lời ban đêm).</p>
       <div className="row gap"><button className="btn" onClick={syncNow}>Đồng bộ ngay</button><span>{sync}</span></div>
-      {bool('routing.agentCanSeeQueue', 'Nhân viên được xem & nhận hội thoại trong hàng đợi')}
+      {bool('routing.agentCanSeeQueue', 'Nhân viên được xem hội thoại trong hàng đợi (chỉ xem, không tự nhận)')}
       <h4>Messenger</h4>
       {bool('messenger.humanAgentTag', 'Dùng thẻ HUMAN_AGENT để trả lời sau 24h (tối đa 7 ngày, cần Meta duyệt)')}
       <h4>Khách có thái độ tiêu cực</h4>

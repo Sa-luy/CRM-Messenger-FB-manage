@@ -1,4 +1,4 @@
-import { Conversation } from '../../database/entities';
+import { Conversation, givenNameOf } from '../../database/entities';
 
 export function serializeConversation(c: Conversation) {
   return {
@@ -29,7 +29,7 @@ export function serializeConversation(c: Conversation) {
     queuedAt: c.queuedAt,
     createdAt: c.createdAt,
     assigneeId: c.assigneeId,
-    assignee: c.assignee ? { id: c.assignee.id, name: c.assignee.name } : null,
+    assignee: c.assignee ? { id: c.assignee.id, name: c.assignee.name, givenName: givenNameOf(c.assignee) } : null,
     page: c.page ? { id: c.page.id, name: c.page.name, pictureUrl: c.page.pictureUrl } : null,
     contact: c.contact
       ? { id: c.contact.id, name: c.contact.name, avatarUrl: c.contact.avatarUrl, phone: c.contact.phone, address: c.contact.address, externalId: c.contact.externalId, lastAssigneeId: c.contact.lastAssigneeId, createdAt: c.contact.createdAt }

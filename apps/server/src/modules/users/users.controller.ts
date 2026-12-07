@@ -5,6 +5,8 @@ import { UsersService } from './users.service';
 
 class UserDto {
   @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() familyName?: string;
+  @IsOptional() @IsString() givenName?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @MinLength(6) password?: string;
   @IsOptional() @IsIn(['ADMIN', 'AGENT']) role?: 'ADMIN' | 'AGENT';

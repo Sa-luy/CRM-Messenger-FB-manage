@@ -43,6 +43,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 ### FR-2 Hộp thư (tương đương Hộp thư Meta)
 - **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
 - **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Instagram*, *Bình luận Facebook*, *Bình luận Instagram* — mỗi tab hiển thị số chưa đọc. (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
+  - Nhãn trong danh sách hội thoại gọn, chữ nhỏ: không hiện "Chờ giao"; người phụ trách hiện **Tên** (không họ); "Khách mới" → **New**, "Trả lời quảng cáo" → **QC** (chip quảng cáo cũng là QC, tên QC ở tooltip), "Đủ thông tin" → **Đủ TT**.
 - **FR-2.3** Bộ lọc: *Chưa đọc*, *Ưu tiên (gắn sao)*, *Tin trả lời quảng cáo*, *Của tôi*, *Chưa giao*, *Đã xong*, theo nhãn, theo nhân viên (admin).
   - Tìm không phân biệt hoa/thường và dấu tiếng Việt ("vu" ra "Vũ", "gia" ra "giá") trên tên khách, SĐT và nội dung tin; tìm bằng số thì bỏ qua dấu chấm/cách/+84 ("0968 664 747" ra "0968.664.747"). Nhân viên chỉ tìm thấy hội thoại mình được xem.
   - Khi đang tìm, danh sách kết quả đứng yên: hội thoại đã hiện được cập nhật tại chỗ (không nhảy thứ tự), hội thoại mới có tin không được chèn vào. Khi không tìm, hội thoại mới chỉ được chèn nếu thuộc tab / bộ lọc / nhãn / nhân viên đang xem.
@@ -78,7 +79,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 - **FR-4.3** Nếu không sticky: chọn agent rảnh có **ít hội thoại mở nhất**; hoà → người được giao **lâu nhất** trước đó (công bằng).
 - **FR-4.4** Không có ai rảnh → hội thoại vào **hàng đợi** (FIFO theo thời gian tin đầu). Khi có agent rảnh (online, đổi trạng thái, đóng hội thoại), hệ thống phải lấy hội thoại đầu hàng đợi giao ngay.
 - **FR-4.5** Agent chuyển `OFFLINE` / `AWAY`: các hội thoại đang mở của họ **có tin khách chưa trả lời** được trả về hàng đợi sau `REASSIGN_AFTER_SECONDS` (mặc định 120s); hội thoại không có tin chờ thì giữ nguyên.
-- **FR-4.6** Admin hoặc agent phụ trách có thể chuyển giao thủ công; admin có thể nhận/giao bất kỳ hội thoại.
+- **FR-4.6** Admin hoặc agent phụ trách có thể chuyển giao thủ công; admin có thể nhận/giao bất kỳ hội thoại. Nhân viên **không tự nhận** khách đang chờ giao (không có nút nhận, không trả lời được hội thoại chưa giao) — chỉ hệ thống chia hoặc admin giao.
 - **FR-4.7** Mọi lần giao được ghi sự kiện hệ thống vào hội thoại và audit log.
 - **FR-4.8** Thuật toán chia việc là **strategy có thể thay thế** (least-load mặc định; round-robin, theo kỹ năng/page để mở rộng).
 - **FR-4.9** Agent chỉ thấy hội thoại được giao cho mình + hàng đợi (nếu cấu hình `AGENT_CAN_SEE_QUEUE`); admin thấy tất cả.
@@ -111,7 +112,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 - **FR-5.10** Bộ trích xuất là **plugin** (`LeadExtractor` interface): mặc định rule-based; có thể thêm extractor dùng AI mà không sửa luồng.
 
 ### FR-6 Quản trị
-- **FR-6.1** CRUD nhân viên (tên, email, mật khẩu, vai trò, `maxConcurrent`, khoá/mở).
+- **FR-6.1** CRUD nhân viên (**Họ** và **Tên** tách riêng — tên đầy đủ = Họ + Tên, tài khoản cũ được tách ở từ cuối; email, mật khẩu, vai trò, `maxConcurrent`, khoá/mở).
 - **FR-6.2** CRUD nhãn (tên, màu), câu trả lời mẫu, từ khoá nhu cầu.
 - **FR-6.3** Cấu hình trên giao diện: bật/tắt tự chia, chiến lược chia việc, cho agent xem hàng đợi, bật `HUMAN_AGENT` tag, tự tạo lead, từ khoá nhu cầu. Thông tin bí mật (Internal API URL/key, thời gian chờ) đặt qua biến môi trường.
 - **FR-6.4** Dashboard: số hội thoại mới/đang mở/hàng đợi, thời gian phản hồi đầu trung bình, số lead theo nhân viên, nhân viên online.

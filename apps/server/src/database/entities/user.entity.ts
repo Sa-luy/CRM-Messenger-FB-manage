@@ -4,12 +4,19 @@ export type UserRole = 'ADMIN' | 'AGENT';
 export type AgentStatus = 'ONLINE' | 'BUSY' | 'AWAY' | 'OFFLINE';
 
 /** FR-4.11 — effective auto-assign flag. */
+/** Given name ("Tên") for compact display: the stored one, else the last word of the full name. */
+export const givenNameOf = (u: Pick<User, 'name' | 'givenName'>) => u.givenName?.trim() || u.name.trim().split(/\s+/).pop() || u.name;
+
 export const receivesAutoAssign = (u: Pick<User, 'role' | 'autoAssign'>) => u.autoAssign ?? u.role === 'AGENT';
 
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid') id: string;
+  /** Full display name = "familyName givenName". */
   @Column() name: string;
+  /** spec: FR-6.1 — Họ / Tên kept apart so the inbox can show the given name only. Older accounts: null. */
+  @Column({ type: 'varchar', nullable: true }) familyName: string | null;
+  @Column({ type: 'varchar', nullable: true }) givenName: string | null;
   @Column({ unique: true }) email: string;
   @Column({ select: false }) passwordHash: string;
   @Column({ type: 'varchar', default: 'AGENT' }) role: UserRole;

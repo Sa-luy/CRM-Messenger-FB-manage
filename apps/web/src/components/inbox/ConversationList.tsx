@@ -14,6 +14,9 @@ const FILTERS: { key: Filter; label: string; adminOnly?: boolean }[] = [
   { key: 'spam', label: 'Spam' },
 ];
 
+/** spec: FR-2.2 — compact chips in the list: long system label names get short forms (full name in the tooltip). */
+const SHORT_LABEL: Record<string, string> = { 'Khách mới': 'New', 'Trả lời quảng cáo': 'QC', 'Đủ thông tin': 'Đủ TT' };
+
 export default function ConversationList() {
   const s = useStore();
   const [q, setQ] = useState(s.q);
@@ -66,12 +69,17 @@ export default function ConversationList() {
                 {c.type === 'COMMENT' && <span className="tag cmt" title={c.post?.text ?? ''}>{c.post?.isAd ? '📣 Bình luận QC' : '💬 Bình luận'}</span>}
                 {c.type === 'DM' && c.origin && <span className="tag cmt" title={c.origin.text ?? ''}>💬 Từ bình luận{c.post?.isAd ? ' QC' : ''}</span>}
                 {c.negative && <span className="tag neg" title={`Từ khoá: ${c.negative.words}`}>⚠️ Tiêu cực</span>}
-                {c.status === 'QUEUED' && <span className="tag warn">Chờ giao</span>}
                 {c.status === 'DONE' && <span className="tag">Đã xong</span>}
-                {c.assignee && <span className="tag assignee">👤 {c.assignee.name}</span>}
-                {c.adId && <span className="tag ad" title={`${c.adTitle ?? 'Quảng cáo'} · ad_id ${c.adId}`}>📣 {c.adTitle ? (c.adTitle.length > 22 ? `${c.adTitle.slice(0, 22)}…` : c.adTitle) : `ad_id ${c.adId.slice(-6)}`}</span>}
-                {c.labels.slice(0, 2).map((l) => <span key={l.id} className="tag" style={{ borderColor: l.color, color: l.color }}>{l.name}</span>)}
-                {c.labels.length > 2 && <span className="tag">+{c.labels.length - 2}</span>}
+                {c.assignee && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}>{c.assignee.givenName ?? c.assignee.name}</span>}
+                {c.adId && <span className="tag ad" title={`Trả lời quảng cáo: ${c.adTitle ?? ''} · ad_id ${c.adId}`}>QC</span>}
+                {(() => {
+                  // the ad chip above already says "QC"
+                  const ls = c.adId ? c.labels.filter((l) => l.name !== 'Trả lời quảng cáo') : c.labels;
+                  return <>
+                    {ls.slice(0, 2).map((l) => <span key={l.id} className="tag" title={l.name} style={{ borderColor: l.color, color: l.color }}>{SHORT_LABEL[l.name] ?? l.name}</span>)}
+                    {ls.length > 2 && <span className="tag">+{ls.length - 2}</span>}
+                  </>;
+                })()}
               </div>
             </div>
             {c.unreadCount > 0 && <span className="unread-dot" />}

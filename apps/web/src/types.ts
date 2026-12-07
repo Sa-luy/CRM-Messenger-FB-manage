@@ -1,6 +1,6 @@
 export type Role = 'ADMIN' | 'AGENT';
 export type AgentStatus = 'ONLINE' | 'BUSY' | 'AWAY' | 'OFFLINE';
-export interface User { id: string; name: string; email: string; role: Role; maxConcurrent: number; isActive: boolean; status: AgentStatus; autoAssign?: boolean | null }
+export interface User { id: string; name: string; familyName?: string | null; givenName?: string | null; email: string; role: Role; maxConcurrent: number; isActive: boolean; status: AgentStatus; autoAssign?: boolean | null }
 export interface Label { id: string; name: string; color: string; system?: boolean }
 export interface Attachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; mime?: string; name?: string; size?: number }
 export interface Contact { id: string; name: string; avatarUrl: string | null; phone: string | null; address: string | null; externalId: string; lastAssigneeId: string | null; createdAt: string }
@@ -9,7 +9,7 @@ export interface Conversation {
   status: 'QUEUED' | 'OPEN' | 'DONE' | 'ARCHIVED' | 'SPAM';
   starred: boolean; unreadCount: number; lastMessageAt: string; lastMessagePreview: string | null; lastMessageFromPage: boolean;
   lastCustomerMessageAt: string | null; awaitingReply: boolean; negative: { at: string; words: string | null; text: string | null } | null; adId: string | null; adTitle: string | null; adImage: string | null; adUrl: string | null; adAt: string | null; queuedAt: string | null; createdAt: string;
-  assigneeId: string | null; assignee: { id: string; name: string } | null;
+  assigneeId: string | null; assignee: { id: string; name: string; givenName?: string } | null;
   page: { id: string; name: string; pictureUrl: string | null } | null;
   contact: Contact | null; labels: Label[];
   /** FR-1.8 — comment thread: its post; DM opened from a comment: the comment + the post (ad or not). */

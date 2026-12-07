@@ -69,7 +69,8 @@ export class OutboundService {
     }
     const opts = this.windowOptions(conv);
     if (!conv.assigneeId) {
-      await this.routing.claim(conv.id, actor); // replying from the queue = taking it
+      // an admin replying from the queue takes it; a sale cannot (FR-4.6), claim() refuses
+      await this.routing.claim(conv.id, actor);
       conv = await this.conversations.load(conv.id);
     }
 

@@ -11,7 +11,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Events } from '../../common/events';
 
 export interface UpsertUserInput {
-  name?: string; email?: string; password?: string; role?: UserRole; maxConcurrent?: number; isActive?: boolean; autoAssign?: boolean;
+  name?: string; familyName?: string; givenName?: string; email?: string; password?: string; role?: UserRole; maxConcurrent?: number; isActive?: boolean; autoAssign?: boolean;
 }
 
 @Injectable()
@@ -47,10 +47,11 @@ export class UsersService implements OnModuleInit {
   }
 
   async create(input: UpsertUserInput, actorId?: string) {
-    if (!input.email || !input.password || !input.name) throw new BadRequestException('Thiếu tên/email/mật khẩu');
+    const names = splitNames(input);
+    if (!input.email || !input.password || !names.name) throw new BadRequestException('Thiếu tên/email/mật khẩu');
     if (await this.repo.findOneBy({ email: input.email.toLowerCase() })) throw new BadRequestException('Email đã tồn tại');
     const u = await this.repo.save(this.repo.create({
-      name: input.name, email: input.email.toLowerCase(), role: input.role ?? 'AGENT',
+      ...names, email: input.email.toLowerCase(), role: input.role ?? 'AGENT',
       maxConcurrent: input.maxConcurrent ?? 5, isActive: input.isActive ?? true, autoAssign: input.autoAssign ?? null,
       passwordHash: await bcrypt.hash(input.password, 10),
     }));
@@ -61,7 +62,11 @@ export class UsersService implements OnModuleInit {
 
   async update(id: string, input: UpsertUserInput, actorId: string) {
     const u = await this.get(id);
-    if (input.name !== undefined) u.name = input.name.trim();
+    if (input.name !== undefined || input.givenName !== undefined || input.familyName !== undefined) {
+      const names = splitNames(input);
+      if (!names.name) throw new BadRequestException('Thiếu tên');
+      Object.assign(u, names);
+    }
     if (input.email !== undefined && input.email.toLowerCase() !== u.email) {
       const email = input.email.trim().toLowerCase();
       if (await this.repo.createQueryBuilder('x').where('LOWER(x.email) = :e', { e: email }).andWhere('x.id != :id', { id }).getExists())
@@ -85,4 +90,16 @@ export class UsersService implements OnModuleInit {
     await this.audit.log(actorId, 'user.update', 'user', id, { ...input, password: input.password ? '***' : undefined });
     return this.get(id);
   }
+}
+
+/** spec: FR-6.1 — Họ + Tên → full name. A bare `name` (older clients, seed) is split at its last word. */
+function splitNames(i: { name?: string; familyName?: string; givenName?: string }) {
+  if (i.givenName !== undefined || i.familyName !== undefined) {
+    const familyName = i.familyName?.trim() || null;
+    const givenName = i.givenName?.trim() || null;
+    return { familyName, givenName, name: [familyName, givenName].filter(Boolean).join(' ') };
+  }
+  const name = (i.name ?? '').trim().replace(/\s+/g, ' ');
+  const cut = name.lastIndexOf(' ');
+  return { name, familyName: cut > 0 ? name.slice(0, cut) : null, givenName: name ? name.slice(cut + 1) : null };
 }

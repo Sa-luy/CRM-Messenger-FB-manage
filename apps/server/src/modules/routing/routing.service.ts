@@ -258,9 +258,8 @@ export class RoutingService {
     await this.mutex.runExclusive(async () => {
       const conv = await this.convs.findOneBy({ id: conversationId });
       if (!conv) throw new NotFoundException();
-      if (actor.role !== 'ADMIN' && conv.assigneeId && conv.assigneeId !== actor.id && conv.status === 'OPEN') {
-        throw new ForbiddenException('Cuộc trò chuyện đã có người phụ trách');
-      }
+      // spec: FR-4.6 — sales never take customers themselves; only routing (or an admin) assigns
+      if (actor.role !== 'ADMIN') throw new ForbiddenException('Nhân viên không tự nhận khách — chờ hệ thống chia');
       await this.applyAssignment(conv, actor.id, actor);
     });
   }

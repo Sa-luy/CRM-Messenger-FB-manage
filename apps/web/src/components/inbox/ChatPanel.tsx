@@ -105,9 +105,6 @@ export default function ChatPanel({ id }: { id: string }) {
         </div>
       </header>
       {error && <div className="error pad">{error}</div>}
-      {conv.status === 'QUEUED' && (
-        <div className="banner warn">Cuộc trò chuyện đang chờ giao. <button className="link" onClick={() => act('claim')}>Nhận cuộc trò chuyện này</button></div>
-      )}
       {conv.adId && showAd && (
         <div className="ad-banner">
           {conv.adImage ? <img src={mediaUrl(conv.adImage)} alt="" /> : <span className="ad-ph">📣</span>}
