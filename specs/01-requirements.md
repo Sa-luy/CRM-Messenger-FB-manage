@@ -57,6 +57,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 - **FR-2.11** Gợi ý trả lời: hiển thị 1 gợi ý dựa trên quy tắc (vd khách hỏi giá mà chưa có SĐT → gợi ý xin SĐT/Zalo). Bấm để chèn.
 - **FR-2.12** Ghi chú nội bộ trên hội thoại (khách không thấy).
 - **FR-2.13** Panel khách hàng: avatar, tên, page, thời gian bắt đầu, nhân viên phụ trách, nhãn, lead hiện có, ghi chú.
+  - Tên khách lấy từ User Profile API (cần tính năng *Business Asset User Profile Access*, quyền nâng cao sau App Review); khi bị từ chối, lấy tên từ danh sách hội thoại của page (`{page}/conversations?user_id=…&fields=participants`, chỉ cần `pages_messaging`) — không có ảnh. Khách lưu khi chưa có tên được tra lại một lần. Bổ sung tên cho khách cũ: `scripts/backfill-names.cjs`.
 - **FR-2.14** Cửa sổ 24h: nếu tin cuối của khách > 24h, gửi kèm tag `HUMAN_AGENT` (≤ 7 ngày) khi được bật trong cấu hình; quá 7 ngày → chặn gửi và báo lý do.
 - **FR-2.15** Cập nhật thời gian thực (WebSocket): tin mới, giao việc, trạng thái đọc, đang gõ (typing của nhân viên gửi sang Facebook `typing_on`).
 - **FR-2.16** Thông báo trình duyệt + âm thanh khi nhân viên được giao hội thoại mới hoặc có tin mới.
@@ -70,6 +71,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 
 ### FR-4 Chia hội thoại tự động (Routing)
 - **FR-4.1** Khi có tin nhắn khách thuộc hội thoại *chưa giao* hoặc *đã xong*, hệ thống phải chọn 1 agent rảnh và giao.
+  - Cuộc trò chuyện **mở đầu bằng tin của page** (lời chào tự động, Meta AI, Business Suite, hoặc tin cũ kéo về khi mới kết nối page) không có khách đang chờ: tạo ở trạng thái DONE, không vào hàng đợi, không chia; tin đầu tiên của khách mới đưa nó vào chia như thường. Tự động giao chỉ đánh dấu *chờ sale trả lời* (`salePending`) khi khách đã nhắn mà chưa sale nào trả lời.
 - **FR-4.2** Ưu tiên giữ khách quen (*sticky*): nếu agent đã phụ trách khách này còn rảnh → giao lại cho người đó.
 - **FR-4.3** Nếu không sticky: chọn agent rảnh có **ít hội thoại mở nhất**; hoà → người được giao **lâu nhất** trước đó (công bằng).
 - **FR-4.4** Không có ai rảnh → hội thoại vào **hàng đợi** (FIFO theo thời gian tin đầu). Khi có agent rảnh (online, đổi trạng thái, đóng hội thoại), hệ thống phải lấy hội thoại đầu hàng đợi giao ngay.

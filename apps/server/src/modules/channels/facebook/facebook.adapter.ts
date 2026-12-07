@@ -126,9 +126,29 @@ export class FacebookAdapter implements ChannelAdapter, OnModuleInit {
     await this.graph.request('POST', 'me/messages', to.pageToken, { recipient: { id: to.contactExternalId }, sender_action: action });
   }
 
+  /**
+   * FR-2.13 — name + picture from the User Profile API. That API needs the "Business Asset User Profile Access"
+   * feature (advanced access after App Review); until then the name still comes from the page's own conversation
+   * list (participants), which works with pages_messaging alone — no picture there.
+   */
   async getProfile(to: OutboundTarget): Promise<ContactProfile> {
-    const p = await this.graph.request<{ name?: string; first_name?: string; last_name?: string; profile_pic?: string }>(
-      'GET', `${to.contactExternalId}?fields=name,first_name,last_name,profile_pic`, to.pageToken);
-    return { name: p.name ?? [p.first_name, p.last_name].filter(Boolean).join(' '), avatarUrl: p.profile_pic };
+    try {
+      const p = await this.graph.request<{ name?: string; first_name?: string; last_name?: string; profile_pic?: string }>(
+        'GET', `${to.contactExternalId}?fields=name,first_name,last_name,profile_pic`, to.pageToken);
+      const name = p.name ?? [p.first_name, p.last_name].filter(Boolean).join(' ');
+      if (name) return { name, avatarUrl: p.profile_pic };
+    } catch { /* fall back below */ }
+    return { name: await this.nameFromConversations(to) };
+  }
+
+  private async nameFromConversations(to: OutboundTarget): Promise<string | undefined> {
+    const r = await this.graph.request<{ data?: { participants?: { data?: { id: string; name?: string }[] } }[] }>(
+      'GET', `${to.pageExternalId}/conversations?platform=messenger&user_id=${encodeURIComponent(to.contactExternalId)}&fields=participants`, to.pageToken,
+    ).catch(() => null);
+    for (const c of r?.data ?? []) {
+      const me = c.participants?.data?.find((x) => x.id === to.contactExternalId);
+      if (me?.name) return me.name;
+    }
+    return undefined;
   }
 }

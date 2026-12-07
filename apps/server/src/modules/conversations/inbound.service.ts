@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, LessThanOrEqual, Repository } from 'typeorm';
 import { Contact, Conversation, Message, Page } from '../../database/entities';
+import { DEFAULT_CONTACT_NAME } from '../../database/entities/contact.entity';
 import { Events } from '../../common/events';
 import { preview } from '../../common/text.util';
 import { ChannelRegistry } from '../channels/core/channel.registry';
@@ -27,6 +28,8 @@ const echoSource = (appId?: string) => (!appId || META_INBOX_APPS.has(appId) ? '
 @Injectable()
 export class InboundService {
   private readonly log = new Logger(InboundService.name);
+  /** contacts whose missing name was already looked up again since the server started */
+  private readonly nameRetried = new Set<string>();
   constructor(
     @InjectRepository(Contact) private readonly contacts: Repository<Contact>,
     @InjectRepository(Conversation) private readonly convs: Repository<Conversation>,
@@ -67,7 +70,7 @@ export class InboundService {
 
   private async onMessage(page: Page, e: Extract<InboundEvent, { kind: 'message' | 'echo' }>) {
     if (await this.messages.existsBy({ externalId: e.mid })) return; // FR-1.6
-    const { contact, conv, isNew } = await this.getOrCreate(page, e.contactExternalId);
+    const { contact, conv, isNew } = await this.getOrCreate(page, e.contactExternalId, { at: sentAt(e) });
     // the ad note goes before the customer's first message from that ad (and the ad must be known before routing)
     if (e.referral) await this.applyReferral(page, conv, e.referral);
     const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
@@ -100,9 +103,10 @@ export class InboundService {
       }
     }
     if (await this.messages.existsBy({ externalId: e.mid })) return;
-    const { conv } = await this.getOrCreate(page, e.contactExternalId);
-    const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
     const at = sentAt(e);
+    // only the page wrote (greeting, Meta AI, Business Suite): nobody is waiting — no queue, no routing until the customer writes
+    const { conv } = await this.getOrCreate(page, e.contactExternalId, { at, fromPage: true });
+    const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
     if (e.appId) this.log.log(`echo from app ${e.appId} on ${page.name}`);
     const msg = await this.messages.save(this.messages.create({
       conversationId: conv.id, externalId: e.mid, direction: 'OUT', senderType: 'AGENT', senderName: `${page.name} (${echoSource(e.appId)})`,
@@ -227,10 +231,18 @@ export class InboundService {
     return conv.id;
   }
 
-  private async getOrCreate(page: Page, contactExternalId: string) {
+  /**
+   * `at`: when the first event happened — a synced (late) message must still be the latest one on a new conversation.
+   * `fromPage`: the conversation starts with a message from the page, not from the customer (FR-4.1): it is created
+   * DONE (not queued, not counted as closed); the customer's first message reopens and routes it as usual.
+   */
+  private async getOrCreate(page: Page, contactExternalId: string, o: { at?: Date; fromPage?: boolean } = {}) {
     let contact = await this.contacts.findOneBy({ pageId: page.id, externalId: contactExternalId });
-    if (!contact) {
-      contact = this.contacts.create({ pageId: page.id, channel: page.channel, externalId: contactExternalId });
+    // a contact saved without a name (lookup failed, e.g. Meta had not listed the thread yet) gets one more try
+    const retry = !!contact && (!contact.name || contact.name === DEFAULT_CONTACT_NAME) && !this.nameRetried.has(contact.id);
+    if (retry) this.nameRetried.add(contact!.id);
+    if (!contact || retry) {
+      contact ??= this.contacts.create({ pageId: page.id, channel: page.channel, externalId: contactExternalId });
       try {
         const token = await this.pages.token(page.id);
         const p = await this.registry.get(page.channel).getProfile({ pageExternalId: page.externalId, pageToken: token, contactExternalId });
@@ -246,8 +258,9 @@ export class InboundService {
     if (!conv) {
       isNew = true;
       conv = await this.convs.save(this.convs.create({
-        pageId: page.id, contactId: contact.id, channel: page.channel, type: 'DM', status: 'QUEUED', queuedAt: new Date(),
-        lastMessageAt: new Date(),
+        pageId: page.id, contactId: contact.id, channel: page.channel, type: 'DM',
+        ...(o.fromPage ? { status: 'DONE' as const, queuedAt: null } : { status: 'QUEUED' as const, queuedAt: new Date() }),
+        lastMessageAt: o.at ?? new Date(),
       }));
       await this.conversations.addLabelByName(conv.id, SYSTEM_LABELS.INTAKE);
     }

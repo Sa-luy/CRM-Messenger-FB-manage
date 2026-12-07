@@ -113,5 +113,19 @@ ok(manual.status === 201 && manual.body.phone === '0389123456' && manual.body.so
 const sent = await call(`/conversations/${convB.id}/messages`, { token: agent.token, method: 'POST', json: { text: 'Dạ em chào anh' } });
 ok(sent.status === 201 && ['FAILED', 'SENT'].includes(sent.body[0]?.status), `outbound message persisted (status ${sent.body[0]?.status})`);
 
+// 10) FR-4.1 — a thread that starts with the page's own message (greeting / Meta AI) is not queued or routed;
+// the customer's first message brings it in like any other
+const echo = JSON.stringify({ object: 'page', entry: [{ id: 'PAGE1', time: Date.now(), messaging: [{
+  sender: { id: 'PAGE1' }, recipient: { id: 'PSID_E' }, timestamp: Date.now(), message: { mid: 'm_echo_' + Date.now(), text: 'Chào bạn! Shop có thể giúp gì?', is_echo: true, app_id: 123 } }] }] });
+await fetch(BASE + '/api/webhooks/facebook', { method: 'POST', body: echo, headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': 'sha256=' + createHmac('sha256', SECRET).update(echo).digest('hex') } });
+await sleep(1000);
+const convE = () => db.prepare(`SELECT c.status, c.assigneeId, c.salePending FROM conversations c JOIN contacts ct ON ct.id = c.contactId WHERE ct.externalId = 'PSID_E'`).get();
+let e1 = convE();
+ok(e1?.status === 'DONE' && !e1.assigneeId && !e1.salePending, `page-only thread is not queued or assigned (status ${e1?.status})`);
+await webhook('PSID_E', 'm_e1_' + Date.now(), 'Cho mình hỏi giá');
+await sleep(1500);
+e1 = convE();
+ok(e1?.status !== 'DONE' && !!e1.salePending, `customer's first message brings it in (status ${e1?.status})`);
+
 sock.disconnect();
 db.close();

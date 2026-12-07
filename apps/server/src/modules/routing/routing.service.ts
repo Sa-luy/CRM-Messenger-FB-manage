@@ -198,8 +198,9 @@ export class RoutingService {
     const user = await this.users.findOneBy({ id: userId });
     if (!user || !user.isActive) throw new BadRequestException('Nhân viên không hợp lệ');
     const prev = conv.assigneeId;
-    // FR-4.12 — an auto-assigned customer is waiting for this sale; a manual transfer keeps the current state
-    const salePending = actor ? conv.salePending || conv.awaitingReply : true;
+    // FR-4.12 — a manual transfer keeps the current state; an auto-assigned conversation is waiting for this sale only
+    // when the customer actually wrote and no sale answered yet (a thread holding only the page's messages is not)
+    const salePending = actor ? conv.salePending || conv.awaitingReply : conv.salePending;
     await this.convs.update({ id: conv.id }, { assigneeId: userId, status: 'OPEN', queuedAt: null, salePending });
     await this.users.update({ id: userId }, { lastAssignedAt: new Date() });
     await this.contacts.update({ id: conv.contactId }, { lastAssigneeId: userId });
