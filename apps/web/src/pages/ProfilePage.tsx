@@ -1,9 +1,11 @@
+import ZaloAccounts from '../components/ZaloAccounts';
+import { ROLE_LABEL, type Role } from '../types';
 import { useEffect, useState } from 'react';
 import { api, auth } from '../api/client';
 import { useStore } from '../store/store';
 
 interface Profile {
-  id: string; name: string; email: string; role: 'ADMIN' | 'AGENT';
+  id: string; name: string; email: string; role: Role;
   telegramChatId: string; telegramEnabled: boolean; telegramReady: boolean; telegramBot: string;
   facebookLinked: boolean; facebookName: string;
 }
@@ -68,7 +70,7 @@ export default function ProfilePage() {
     <div className="profile">
       <div className="profile-head">
         <span className="profile-avatar">{(p.name || '?').slice(0, 1).toUpperCase()}</span>
-        <div><h3>Hồ sơ cá nhân</h3><div className="muted small">{p.role === 'ADMIN' ? 'Quản trị viên' : 'Nhân viên'} · Quản lý thông tin, mật khẩu và liên kết Facebook của bạn</div></div>
+        <div><h3>Hồ sơ cá nhân</h3><div className="muted small">{ROLE_LABEL[p.role]} · Quản lý thông tin, mật khẩu và liên kết Facebook của bạn</div></div>
       </div>
 
       <form className="card profile-card" onSubmit={saveInfo}>
@@ -108,6 +110,8 @@ export default function ProfilePage() {
         <NoteLine n={note.fb ?? null} />
       </div>
 
+
+      <div className="card profile-card"><ZaloAccounts mine /></div>
       <form className="card profile-card" onSubmit={changePw}>
         <h4>Đổi mật khẩu</h4>
         <label>Mật khẩu hiện tại

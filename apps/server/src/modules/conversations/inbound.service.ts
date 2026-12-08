@@ -124,7 +124,8 @@ export class InboundService {
     const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
     if (e.appId) this.log.log(`echo from app ${e.appId} on ${page.name}`);
     const msg = await this.messages.save(this.messages.create({
-      conversationId: conv.id, externalId: e.mid, direction: 'OUT', senderType: 'AGENT', senderName: `${page.name} (${echoSource(e.appId)})`,
+      conversationId: conv.id, externalId: e.mid, direction: 'OUT', senderType: 'AGENT',
+      senderName: page.channel === 'ZALO' ? `${page.name} (điện thoại)` : `${page.name} (${echoSource(e.appId)})`, // FR-9.4
       text: e.text ?? null, attachments: attachments.length ? attachments : null, status: 'SENT',
       ...(e.synced ? { createdAt: at } : {}),
     }));
@@ -282,6 +283,8 @@ export class InboundService {
       conv = await this.convs.save(this.convs.create({
         pageId: page.id, contactId: contact.id, channel: page.channel, type: 'DM',
         ...(o.fromPage ? { status: 'DONE' as const, queuedAt: null } : { status: 'QUEUED' as const, queuedAt: new Date() }),
+        // FR-9.4 — a chat on a sale's personal Zalo is theirs from the start (never queued, never routed)
+        ...(page.channel === 'ZALO' && page.ownerUserId ? { assigneeId: page.ownerUserId, ...(o.fromPage ? {} : { status: 'OPEN' as const, queuedAt: null }) } : {}),
         lastMessageAt: o.at ?? new Date(),
       }));
       await this.conversations.addLabelByName(conv.id, SYSTEM_LABELS.INTAKE);

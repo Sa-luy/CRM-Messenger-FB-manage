@@ -7,7 +7,7 @@ import {
 import type { Namespace, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
 import { Conversation, Message } from '../../database/entities';
-import { AuthUser } from '../../common/auth.decorators';
+import { AuthUser, isAdmin } from '../../common/auth.decorators';
 import { ConversationUpdatedEvent, Events, MessageCreatedEvent } from '../../common/events';
 import { AuthService } from '../auth/auth.service';
 import { PresenceService } from '../presence/presence.service';
@@ -35,8 +35,8 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       client.data.user = user;
       await client.join(`user:${user.id}`);
       await client.join('everyone'); // FR-1.8 — comment threads are visible to every account
-      if (user.role === 'ADMIN') await client.join('admins');
-      if (user.role === 'ADMIN' || this.settings.get('routing.agentCanSeeQueue')) await client.join('queue');
+      if (isAdmin(user)) await client.join('admins');
+      if (isAdmin(user) || this.settings.get('routing.agentCanSeeQueue')) await client.join('queue');
       await this.presence.connect(user.id, client.id);
     } catch {
       client.emit('auth_error');
@@ -73,7 +73,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   async typing(@ConnectedSocket() client: Socket, @MessageBody() body: { conversationId: string }) {
     const user = client.data.user as AuthUser;
     const conv = body?.conversationId && (await this.convs.findOneBy({ id: body.conversationId }));
-    if (!user || !conv || (conv.assigneeId !== user.id && user.role !== 'ADMIN')) return;
+    if (!user || !conv || (conv.assigneeId !== user.id && !isAdmin(user))) return;
     this.events.emit(Events.AGENT_TYPING, { conversationId: conv.id, userId: user.id });
   }
 

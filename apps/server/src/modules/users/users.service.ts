@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
 import { User, UserRole } from '../../database/entities';
+import { AuthUser } from '../../common/auth.decorators';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
 import { PresenceService } from '../presence/presence.service';
@@ -32,7 +33,7 @@ export class UsersService implements OnModuleInit {
     const email = this.config.get<string>('admin.email');
     const password = this.config.get<string>('admin.password');
     if (!email || !password) return this.log.warn('No users and ADMIN_EMAIL/ADMIN_PASSWORD not set');
-    await this.create({ name: 'Admin', email, password, role: 'ADMIN' });
+    await this.create({ name: 'Admin', email, password, role: 'SUPER_ADMIN' });
     this.log.log(`Seeded admin ${email}`);
   }
 
@@ -46,7 +47,8 @@ export class UsersService implements OnModuleInit {
     return u;
   }
 
-  async create(input: UpsertUserInput, actorId?: string) {
+  async create(input: UpsertUserInput, actorId?: string, actor?: AuthUser) {
+    if (actor) guardRole(actor, input.role ?? 'AGENT');
     const names = splitNames(input);
     if (!input.email || !input.password || !names.name) throw new BadRequestException('Thiếu tên/email/mật khẩu');
     if (await this.repo.findOneBy({ email: input.email.toLowerCase() })) throw new BadRequestException('Email đã tồn tại');
@@ -60,8 +62,15 @@ export class UsersService implements OnModuleInit {
     return safe;
   }
 
-  async update(id: string, input: UpsertUserInput, actorId: string) {
+  async update(id: string, input: UpsertUserInput, actorId: string, actor?: AuthUser) {
     const u = await this.get(id);
+    if (actor) {
+      guardRole(actor, u.role, 'Chỉ Super Admin được sửa tài khoản Admin / Super Admin');
+      if (input.role !== undefined) guardRole(actor, input.role);
+    }
+    if (u.role === 'SUPER_ADMIN' && ((input.role !== undefined && input.role !== 'SUPER_ADMIN') || input.isActive === false)
+      && (await this.repo.countBy({ role: 'SUPER_ADMIN', isActive: true })) <= 1)
+      throw new BadRequestException('Phải còn ít nhất một Super Admin đang hoạt động');
     if (input.name !== undefined || input.givenName !== undefined || input.familyName !== undefined) {
       const names = splitNames(input);
       if (!names.name) throw new BadRequestException('Thiếu tên');
@@ -74,12 +83,17 @@ export class UsersService implements OnModuleInit {
       u.email = email;
     }
     if (input.isActive === false && id === actorId) throw new BadRequestException('Không thể tự khoá tài khoản của mình');
+    const roleChanged = input.role !== undefined && input.role !== u.role;
     if (input.role !== undefined) u.role = input.role;
     if (input.maxConcurrent !== undefined) u.maxConcurrent = input.maxConcurrent;
     if (input.isActive !== undefined) u.isActive = input.isActive;
     if (input.autoAssign !== undefined) u.autoAssign = input.autoAssign;
     if (input.password) (u as User).passwordHash = await bcrypt.hash(input.password, 10);
     await this.repo.save(u);
+    if (roleChanged) { // FR-6.12 — takes effect on its open tokens now; sockets reconnect to join the right rooms
+      this.auth.setRole(id, u.role);
+      this.events.emit(Events.USER_LOCKED, { userId: id });
+    }
     if (input.isActive !== undefined) {
       this.auth.setLocked(id, !input.isActive);
       if (!input.isActive) { // locked → offline now (its conversations go back to routing) and signed out
@@ -90,6 +104,11 @@ export class UsersService implements OnModuleInit {
     await this.audit.log(actorId, 'user.update', 'user', id, { ...input, password: input.password ? '***' : undefined });
     return this.get(id);
   }
+}
+
+/** FR-6.12 — an ADMIN manages AGENT accounts only; ADMIN / SUPER_ADMIN accounts belong to a SUPER_ADMIN. */
+function guardRole(actor: AuthUser, role: UserRole, msg = 'Chỉ Super Admin được cấp quyền Admin / Super Admin') {
+  if (actor.role !== 'SUPER_ADMIN' && role !== 'AGENT') throw new ForbiddenException(msg);
 }
 
 /** spec: FR-6.1 — Họ + Tên → full name. A bare `name` (older clients, seed) is split at its last word. */

@@ -1,3 +1,4 @@
+import { isAdmin } from '../../types';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, Filter } from '../../store/store';
 import { Avatar, timeShort } from '../../util';
@@ -43,7 +44,7 @@ export default function ConversationList() {
             <option value="">Mọi nhãn</option>
             {s.labels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
-          {s.me?.role === 'ADMIN' && (
+          {isAdmin(s.me) && (
             <select value={s.assigneeId} onChange={(e) => s.setQuery({ assigneeId: e.target.value })}>
               <option value="">Mọi nhân viên</option>
               {s.presence.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

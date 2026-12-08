@@ -40,6 +40,7 @@ export class OutboundService {
 
   /** FR-2.14 — Messenger 24h standard window, then HUMAN_AGENT tag up to 7 days. */
   windowOptions(c: Conversation): OutboundOptions {
+    if (c.channel === 'ZALO') return {}; // FR-9.4 — a personal Zalo chat has no reply window
     const last = c.lastCustomerMessageAt ? new Date(c.lastCustomerMessageAt).getTime() : 0;
     const age = Date.now() - last;
     if (age <= 24 * HOUR) return {};

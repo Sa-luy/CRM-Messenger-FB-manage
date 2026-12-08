@@ -1,11 +1,12 @@
 import { Controller, Get, Injectable, Logger, Module, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 import { In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
 import { Alert, AlertKind, Contact, Conversation, User } from '../../database/entities';
 import { Events } from '../../common/events';
-import { AuthUser, CurrentUser } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, isAdmin } from '../../common/auth.decorators';
 import { SettingsService } from '../settings/settings.service';
 import { inWorkHours } from '../routing/strategies/tiered';
 import { NotifyModule, TelegramService } from '../notify/telegram';
@@ -54,7 +55,7 @@ export class AlertService {
     this.events.emit(Events.ALERT, a);
     // FR-4.16 Telegram: wired here, switched on later with Cài đặt → Cảnh báo → "Gửi qua Telegram" once the bot is set up
     if (this.settings.get('alerts').telegram && this.telegram.status().set) {
-      const to = userId ? await this.users.findBy({ id: userId }) : await this.users.findBy({ role: 'ADMIN', isActive: true });
+      const to = userId ? await this.users.findBy({ id: userId }) : await this.users.findBy({ role: In(['ADMIN', 'SUPER_ADMIN']), isActive: true });
       for (const u of to) {
         if (!u.telegramEnabled || !u.telegramChatId) continue;
         for (const part of chunks(telegramHtml ?? `<b>⚠️ ${esc(title)}</b>\n${esc(body)}`)) {
@@ -63,6 +64,16 @@ export class AlertService {
       }
     }
     return a;
+  }
+
+  /** FR-9.4 — a sale's Zalo cá nhân session dropped: tell them and the admins at once (any hour), so it gets re-scanned. */
+  @OnEvent(Events.ZALO_STATUS, { async: true })
+  async onZalo(e: { pageId: string; name: string; ownerUserId: string | null; connected: boolean; note: string | null }) {
+    if (e.connected) return;
+    const title = `Zalo "${e.name}" mất kết nối`;
+    const body = `${e.note ?? 'Phiên Zalo Web đã bị ngắt'}. Tin khách nhắn Zalo sẽ không vào hộp thư cho tới khi kết nối lại (Hồ sơ → Zalo cá nhân).`;
+    if (e.ownerUserId) await this.raise(e.ownerUserId, 'ZALO', title, body).catch((err) => this.log.warn(err.message));
+    await this.raise(null, 'ZALO', title, body).catch((err) => this.log.warn(err.message));
   }
 
   @Interval(30_000)
@@ -128,13 +139,13 @@ export class AlertService {
 
   list(me: AuthUser) {
     return this.alerts.find({
-      where: me.role === 'ADMIN' ? [{ userId: me.id }, { userId: IsNull() }] : { userId: me.id },
+      where: isAdmin(me) ? [{ userId: me.id }, { userId: IsNull() }] : { userId: me.id },
       order: { createdAt: 'DESC' }, take: 50,
     });
   }
 
   async read(me: AuthUser, id?: string) {
-    const mine = me.role === 'ADMIN' ? [me.id, null] : [me.id];
+    const mine = isAdmin(me) ? [me.id, null] : [me.id];
     for (const u of mine) {
       await this.alerts.update({ ...(id ? { id } : {}), userId: u === null ? IsNull() : u, readAt: IsNull() }, { readAt: new Date() });
     }

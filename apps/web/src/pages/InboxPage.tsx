@@ -10,6 +10,7 @@ import PostPanel from '../components/inbox/PostPanel';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'Tất cả tin nhắn' },
   { key: 'messenger', label: 'Messenger' },
+  { key: 'zalo', label: 'Zalo' }, // FR-9.4 Zalo cá nhân of each sale
   { key: 'tiktok', label: 'TikTok' },
   { key: 'fb_comments', label: 'Bình luận trên Facebook' },
   { key: 'tt_comments', label: 'Bình luận trên TikTok' },

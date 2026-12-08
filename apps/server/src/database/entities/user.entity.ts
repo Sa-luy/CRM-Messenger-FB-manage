@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
-export type UserRole = 'ADMIN' | 'AGENT';
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'AGENT'; // FR-6.12
 export type AgentStatus = 'ONLINE' | 'BUSY' | 'AWAY' | 'OFFLINE';
 
 /** FR-4.11 — effective auto-assign flag. */

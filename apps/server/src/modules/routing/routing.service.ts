@@ -7,7 +7,7 @@ import { Mutex } from 'async-mutex';
 import { In, Repository } from 'typeorm';
 import { Contact, Conversation, Message, Setting, User } from '../../database/entities';
 import { Events, MessageReceivedEvent } from '../../common/events';
-import { AuthUser, Roles } from '../../common/auth.decorators';
+import { AuthUser, Roles, isAdmin } from '../../common/auth.decorators';
 import { addSystemMessage } from '../../database/system-message';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
@@ -45,6 +45,7 @@ export class RoutingService {
 
   @OnEvent(Events.MESSAGE_RECEIVED, { async: true, promisify: true })
   async onMessage(e: MessageReceivedEvent) {
+    if (await this.keepWithZaloOwner(e.conversationId)) return; // FR-9.4
     if (!this.settings.get('routing.autoAssign')) return;
     await this.mutex.runExclusive(async () => {
       const conv = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true } });
@@ -52,6 +53,24 @@ export class RoutingService {
       if (conv.status === 'OPEN' && conv.assigneeId) return;
       await this.autoAssign(conv);
     }).catch((err) => this.log.error(err));
+  }
+
+  /**
+   * FR-9.4 — a chat on a Zalo number pinned to one sale always stays with that sale: reopened and given back to
+   * them, never queued or handed to someone else. Returns false otherwise (a shared Zalo number is routed normally).
+   */
+  private async keepWithZaloOwner(conversationId: string): Promise<boolean> {
+    const conv = await this.convs.findOne({ where: { id: conversationId }, relations: { page: true } });
+    if (!conv || conv.channel !== 'ZALO' || !conv.page?.ownerUserId) return false;
+    if (conv.status === 'SPAM') return true;
+    const owner = conv.page.ownerUserId;
+    if (conv.assigneeId === owner && conv.status === 'OPEN') return true;
+    await this.mutex.runExclusive(async () => {
+      if (conv.assigneeId !== owner) await this.applyAssignment(conv, owner, null);
+      else await this.convs.update({ id: conv.id }, { status: 'OPEN', queuedAt: null });
+      this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
+    }).catch((err) => this.log.error(err));
+    return true;
   }
 
   @OnEvent(Events.PRESENCE_AVAILABLE, { async: true })
@@ -231,10 +250,11 @@ export class RoutingService {
   private async requeueWaiting(userId: string) {
     const user = await this.users.findOneBy({ id: userId });
     if (this.tiered() ? !user || this.presence.effective(user) !== 'OFFLINE' : await this.presence.isAvailable(userId)) return;
-    const waiting = await this.convs.find({ where: [
+    // FR-9.4 — chats of a Zalo number pinned to a sale stay with that sale even while they are offline
+    const waiting = (await this.convs.find({ where: [
       { assigneeId: userId, status: 'OPEN', awaitingReply: true },
       { assigneeId: userId, status: 'OPEN', salePending: true },
-    ] });
+    ], relations: { page: true } })).filter((c) => !(c.channel === 'ZALO' && c.page?.ownerUserId));
     for (const c of waiting) {
       await this.convs.update({ id: c.id }, { status: 'QUEUED', assigneeId: null, queuedAt: new Date() });
       await addSystemMessage(this.messages, this.events, c.id, `${user?.name ?? 'Nhân viên'} không trực tuyến — trả về hàng đợi`);
@@ -252,7 +272,7 @@ export class RoutingService {
     await this.mutex.runExclusive(async () => {
       const conv = await this.convs.findOneBy({ id: conversationId });
       if (!conv) throw new NotFoundException();
-      if (actor.role !== 'ADMIN' && conv.assigneeId !== actor.id) throw new ForbiddenException('Chỉ người phụ trách hoặc admin được chuyển');
+      if (!isAdmin(actor) && conv.assigneeId !== actor.id) throw new ForbiddenException('Chỉ người phụ trách hoặc admin được chuyển');
       await this.applyAssignment(conv, toUserId, actor);
     });
   }
@@ -262,7 +282,7 @@ export class RoutingService {
       const conv = await this.convs.findOneBy({ id: conversationId });
       if (!conv) throw new NotFoundException();
       // spec: FR-4.6 — sales never take customers themselves; only routing (or an admin) assigns
-      if (actor.role !== 'ADMIN') throw new ForbiddenException('Nhân viên không tự nhận khách — chờ hệ thống chia');
+      if (!isAdmin(actor)) throw new ForbiddenException('Nhân viên không tự nhận khách — chờ hệ thống chia');
       await this.applyAssignment(conv, actor.id, actor);
     });
   }

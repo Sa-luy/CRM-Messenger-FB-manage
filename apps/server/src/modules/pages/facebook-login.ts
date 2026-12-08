@@ -185,7 +185,7 @@ class ConnectFoundDto { @IsArray() @IsString({ each: true }) pageIds: string[]; 
 export class FacebookLoginController {
   constructor(private readonly svc: FacebookLoginService) {}
 
-  @Roles('ADMIN') @Get('url')
+  /* FR-6.12 */ @Roles('SUPER_ADMIN') @Get('url')
   url(@CurrentUser() me: AuthUser) { return this.svc.loginUrl(me.id); }
 
   @Public() @Get('callback')
@@ -206,10 +206,10 @@ export class FacebookLoginController {
   @Delete('link')
   unlink(@CurrentUser() me: AuthUser) { return this.svc.unlink(me.id); }
 
-  @Roles('ADMIN') @Get('sessions/:key')
+  @Roles('SUPER_ADMIN') @Get('sessions/:key')
   list(@Param('key') key: string, @CurrentUser() me: AuthUser) { return this.svc.listFound(key, me.id); }
 
-  @Roles('ADMIN') @Post('sessions/:key')
+  @Roles('SUPER_ADMIN') @Post('sessions/:key')
   connect(@Param('key') key: string, @Body() dto: ConnectFoundDto, @CurrentUser() me: AuthUser) {
     return this.svc.connect(key, dto.pageIds, me.id);
   }

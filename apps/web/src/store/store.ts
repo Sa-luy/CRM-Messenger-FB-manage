@@ -2,9 +2,9 @@ import { create } from 'zustand';
 import { api, auth, qs } from '../api/client';
 import { connectSocket, disconnectSocket } from '../api/socket';
 import { notify, notifyUrgent } from '../notify';
-import type { AgentStatus, AppAlert, Conversation, Counts, Label, Message, PresenceRow, QuickReply, User } from '../types';
+import { type AgentStatus, type AppAlert, type Conversation, type Counts, type Label, type Message, type PresenceRow, type QuickReply, type User, isAdmin } from '../types';
 
-export type Tab = 'all' | 'messenger' | 'instagram' | 'tiktok' | 'fb_comments' | 'ig_comments' | 'tt_comments';
+export type Tab = 'all' | 'messenger' | 'instagram' | 'tiktok' | 'zalo' | 'fb_comments' | 'ig_comments' | 'tt_comments';
 export type Filter = '' | 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'done' | 'archived' | 'spam';
 
 interface State {
@@ -64,7 +64,7 @@ const movedToDm = (c: Conversation) => c.type === 'COMMENT' && !!(c.linkedConver
 function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId' | 'assigneeId' | 'me'>): boolean {
   const tabs: Record<string, [Conversation['channel'], Conversation['type']]> = {
     messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
-    tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'],
+    tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'], zalo: ['ZALO', 'DM'],
   };
   const t = tabs[v.tab];
   if (t && (c.channel !== t[0] || c.type !== t[1])) return false;
@@ -224,7 +224,7 @@ export const useStore = create<State>((set, get) => ({
   upsertConversation(c) {
     const { me, q, selectedId, conversations } = get();
     const i = conversations.findIndex((x) => x.id === c.id);
-    const visible = me?.role === 'ADMIN' || c.assigneeId === me?.id || c.status === 'QUEUED' || c.type === 'COMMENT' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
+    const visible = isAdmin(me) || c.assigneeId === me?.id || c.status === 'QUEUED' || c.type === 'COMMENT' || (!c.assigneeId && c.contact?.lastAssigneeId === me?.id);
     const hidden = (['ARCHIVED', 'SPAM'].includes(c.status) && !['archived', 'spam'].includes(get().filter)) || (movedToDm(c) && c.id !== selectedId);
     // FR-2.3 — while searching, the results stay as they are: rows already shown are updated in place (no reordering),
     // conversations that were not found are never pushed in (except the one being opened)

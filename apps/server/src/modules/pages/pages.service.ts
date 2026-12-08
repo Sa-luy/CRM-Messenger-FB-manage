@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { Page } from '../../database/entities';
 import { decrypt, encrypt } from '../../common/crypto.util';
 import { GraphClient } from '../channels/facebook/graph.client';
@@ -25,7 +25,7 @@ export class PagesService {
   }
 
   list() {
-    return this.repo.find({ order: { createdAt: 'ASC' } });
+    return this.repo.find({ where: { channel: Not('ZALO') }, order: { createdAt: 'ASC' } }); // FR-9.4 Zalo accounts: own section
   }
 
   findByExternalId(externalId: string) {

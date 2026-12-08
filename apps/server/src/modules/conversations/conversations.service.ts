@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Brackets, In, LessThan, Repository, SelectQueryBuilder } from 'typeorm';
 import { Conversation, ConversationStatus, Label, Message, Note } from '../../database/entities';
-import { AuthUser } from '../../common/auth.decorators';
+import { AuthUser, isAdmin } from '../../common/auth.decorators';
 import { Events } from '../../common/events';
 import { SettingsService } from '../settings/settings.service';
 import { LabelsService } from '../labels/labels.module';
@@ -15,7 +15,7 @@ const VN_ACCENTED = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽ
 const VN_PLAIN = [...VN_ACCENTED].map((ch) => fold(ch)).join('');
 
 export interface ListQuery {
-  tab?: 'all' | 'messenger' | 'instagram' | 'tiktok' | 'fb_comments' | 'ig_comments' | 'tt_comments';
+  tab?: 'all' | 'messenger' | 'instagram' | 'tiktok' | 'zalo' | 'fb_comments' | 'ig_comments' | 'tt_comments';
   filter?: 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'open' | 'done' | 'archived' | 'spam';
   labelId?: string;
   assigneeId?: string;
@@ -42,7 +42,7 @@ export class ConversationsService {
   ) {}
 
   canAccess(c: Conversation, u: AuthUser) {
-    if (u.role === 'ADMIN') return true;
+    if (isAdmin(u)) return true;
     if (c.assigneeId === u.id) return true;
     if (c.type === 'COMMENT') return true; // FR-1.8 comment threads are not routed: every sale can answer / hide
     if (c.status === 'QUEUED' && this.settings.get('routing.agentCanSeeQueue')) return true;
@@ -64,12 +64,12 @@ export class ConversationsService {
   /** Mutating actions are for the assignee or an admin (or anyone on a queued conv). */
   async getForWrite(id: string, u: AuthUser) {
     const c = await this.getForUser(id, u);
-    if (u.role !== 'ADMIN' && c.assigneeId && c.assigneeId !== u.id) throw new ForbiddenException();
+    if (!isAdmin(u) && c.assigneeId && c.assigneeId !== u.id) throw new ForbiddenException();
     return c;
   }
 
   private visibility(qb: ReturnType<Repository<Conversation>['createQueryBuilder']>, u: AuthUser) {
-    if (u.role === 'ADMIN') return;
+    if (isAdmin(u)) return;
     qb.andWhere(new Brackets((w) => {
       w.where('c.assigneeId = :me', { me: u.id })
         .orWhere('(c.assigneeId IS NULL AND contact.lastAssigneeId = :meText)', { meText: u.id }); // own param: uuid vs varchar on Postgres
@@ -81,7 +81,7 @@ export class ConversationsService {
   private tab(qb: ReturnType<Repository<Conversation>['createQueryBuilder']>, tab?: ListQuery['tab']) {
     const map: Record<string, [string, string]> = {
       messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
-      tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'],
+      tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'], zalo: ['ZALO', 'DM'],
     };
     const t = tab && map[tab];
     if (t) qb.andWhere('c.channel = :ch AND c.type = :ty', { ch: t[0], ty: t[1] });
@@ -112,7 +112,7 @@ export class ConversationsService {
     }
     if (!['archived', 'spam'].includes(q.filter ?? '')) qb.andWhere('c.status NOT IN (:...hidden)', { hidden });
     if (q.labelId) qb.innerJoin('c.labels', 'fl', 'fl.id = :labelId', { labelId: q.labelId });
-    if (q.assigneeId && u.role === 'ADMIN') qb.andWhere('c.assigneeId = :aid', { aid: q.assigneeId });
+    if (q.assigneeId && isAdmin(u)) qb.andWhere('c.assigneeId = :aid', { aid: q.assigneeId });
     if (q.q?.trim()) this.search(qb, q.q.trim());
     if (q.cursor) qb.andWhere('c.lastMessageAt < :cursor', { cursor: new Date(q.cursor) });
     const limit = Math.min(Number(q.limit) || 30, 100);
@@ -159,7 +159,7 @@ export class ConversationsService {
       all: rows.filter((r) => !Number(r.moved)).reduce((s, r) => s + Number(r.n), 0), // FR-1.8 moved-to-DM comments are not in the inbox
       messenger: get('MESSENGER', 'DM'), instagram: get('INSTAGRAM', 'DM'),
       fb_comments: get('MESSENGER', 'COMMENT'), ig_comments: get('INSTAGRAM', 'COMMENT'),
-      tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'),
+      tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'), zalo: get('ZALO', 'DM'),
       queue,
     };
   }

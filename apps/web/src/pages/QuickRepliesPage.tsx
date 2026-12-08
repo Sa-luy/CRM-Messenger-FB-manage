@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 import { useStore } from '../store/store';
-import type { QuickReply } from '../types';
+import { type QuickReply, isAdmin } from '../types';
 
 /**
  * spec: FR-2.10 — "Tin nhắn mẫu": shared templates (admins add / edit / delete, everyone uses them)
  * and each person's own templates (only they see and manage them). Type "/phím tắt" in the chat box to use one.
  */
 export default function QuickRepliesPage() {
-  const admin = useStore((s) => s.me?.role === 'ADMIN');
+  const admin = useStore((s) => isAdmin(s.me));
   const items = useStore((s) => s.quickReplies);
   const shared = items.filter((q) => q.shared);
   const mine = items.filter((q) => q.mine);

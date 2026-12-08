@@ -73,7 +73,10 @@ Trạng thái: `[x]` xong · `[ ]` chưa · `[~]` một phần. Mỗi task ghi s
 ## Phase 9 — Phân quyền nhận khách
 - [x] T9.1 Cờ `autoAssign` theo người (mặc định theo vai trò), lọc trong routing, cột "Nhận khách tự động" — FR-4.11
 
+- [x] T9.2 Vai trò Super Admin (Fanpage, Meta App, CRM, Telegram, tài khoản admin); Admin chỉ quản lý nhân viên — FR-6.12
+
 ## Backlog (Phase 2+)
+- [x] B7 Zalo cá nhân qua QR (apps/zalo-bridge + kênh ZALO, giữ hội thoại ở sale chủ số, cảnh báo mất kết nối) — FR-9.4
 - [ ] B1 Instagram DM adapter — FR-9.1
 - [ ] B2 Bình luận FB/IG (feed webhook, private reply) — FR-9.2
 - [ ] B3 Bot AI tự trả lời / AI lead extractor

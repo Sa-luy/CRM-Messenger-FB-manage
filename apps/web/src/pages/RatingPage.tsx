@@ -1,3 +1,4 @@
+import { isAdmin } from '../types';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -20,7 +21,7 @@ const fmt = (v: number | null | undefined, unit: string) => {
 
 /** spec: FR-6.8 — "Chấm điểm nhân viên": monthly board + admin-defined criteria (auto-measured and manager-given). */
 export default function RatingPage() {
-  const admin = useStore((s) => s.me?.role === 'ADMIN');
+  const admin = useStore((s) => isAdmin(s.me));
   const [params] = useSearchParams();
   const [tab, setTab] = useState<'board' | 'criteria' | 'daily'>(params.get('tab') === 'daily' ? 'daily' : 'board');
   useEffect(() => { if (params.get('tab') === 'daily') setTab('daily'); }, [params]);

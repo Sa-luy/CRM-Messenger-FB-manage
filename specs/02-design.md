@@ -42,7 +42,8 @@ apps/server/src
 │   ├── presence/         trạng thái online/bận, grace timer           (FR-3.2–3.5)
 │   ├── channels/
 │   │   ├── core/         ChannelAdapter interface, registry, types    (FR-9.1)
-│   │   └── facebook/     webhook ctrl, signature, graph client, adapter (FR-1)
+│   │   ├── facebook/     webhook ctrl, signature, graph client, adapter (FR-1)
+│   │   └── zalo/         Zalo cá nhân: bridge client, adapter, QR login, trạng thái (FR-9.4)
 │   ├── pages/            CRUD fanpage, mã hoá token                   (FR-1.1,1.2,1.7,1.8)
 │   ├── conversations/    Conversation, Message, inbound/outbound svc  (FR-2)
 │   ├── media/            tải/lưu file, phục vụ file                   (FR-2.6,2.7)
@@ -59,7 +60,7 @@ apps/web/src
 ## 3. Mô hình dữ liệu
 
 ```
-User(id, name, email, passwordHash, role[ADMIN|AGENT], maxConcurrent, isActive,
+User(id, name, email, passwordHash, role[SUPER_ADMIN|ADMIN|AGENT], maxConcurrent, isActive,
      status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl, createdAt)
 
 Page(id, channel[MESSENGER|INSTAGRAM], externalId(page id), name, pictureUrl,
@@ -233,7 +234,8 @@ Mapping nằm trong `LeadPushClient.buildPayload()` — đổi schema chỉ sử
 `PORT, PUBLIC_URL, DB_TYPE(sqlite|postgres), DATABASE_URL, SQLITE_PATH, JWT_SECRET, ENCRYPTION_KEY,
 FB_APP_SECRET, FB_VERIFY_TOKEN, FB_GRAPH_VERSION(v21.0), STORAGE_DIR, PRESENCE_GRACE_SECONDS,
 REASSIGN_AFTER_SECONDS, LEAD_API_URL, LEAD_API_AUTH_HEADER, LEAD_API_KEY, LEAD_DEDUP_DAYS,
-ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu).
+ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu), `ZALO_BRIDGE_URL` (FR-9.4, mặc định `http://localhost:3100`; docker `http://zalo:3100`).
+Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZALO_SEND_DELAY_MS(2000-5000), ZALO_FAKE`.
 
 ## 9. Triển khai (NFR-6)
 - `docker-compose.yml`: `postgres`, `server` (phục vụ luôn build của web dưới `/`), `nginx` (TLS, proxy `/socket.io` với upgrade).
@@ -252,3 +254,26 @@ ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu).
 | Chia việc theo kỹ năng/page | strategy mới implements `RoutingStrategy` |
 | Trích xuất lead bằng AI | provider mới vào `LEAD_EXTRACTORS` |
 | Nhiều server | Redis adapter Socket.IO + `PresenceStore` Redis + khoá phân tán cho routing |
+
+## 12. Zalo cá nhân (FR-9.4)
+
+```
+điện thoại khách ⇄ Zalo ⇄ apps/zalo-bridge (zca-js, 1 phiên Zalo Web / số Zalo) ⇄ server (kênh ZALO) ⇄ hộp thư
+```
+- `apps/zalo-bridge` — tiến trình Node riêng (container `zalo`, không mở cổng ra ngoài). Giữ phiên Zalo Web của từng tài
+  khoản (`/data/zalo/<uid>.session`, AES-GCM bằng `ENCRYPTION_KEY`), nghe WebSocket của Zalo, đẩy sự kiện về server
+  `POST /api/channels/zalo/events`, nhận lệnh gửi `POST /accounts/:uid/send` (chờ 2–5 s + "đang soạn tin").
+  Bí mật dùng chung = `HMAC-SHA256(ENCRYPTION_KEY, "zalo-bridge")`, header `x-bridge-secret`, không cần cấu hình thêm.
+  API: `POST /logins`, `GET /logins/:id` (QR → scanned → done), `GET /accounts`, `POST /accounts/:uid/reconnect|send|typing`,
+  `GET /accounts/:uid/users/:id`, `DELETE /accounts/:uid`. `ZALO_FAKE=1` thay zca-js bằng Zalo giả cho kiểm thử (`/fake/*`).
+- Server: mỗi tài khoản Zalo là 1 `Page` (`channel=ZALO`, `externalId="zalo:<uid>"`, `ownerUserId`, `linkConnected`,
+  `linkNote`, `linkChangedAt`); khách = `Contact.externalId` = id Zalo của khách; tin = `Message.externalId="zalo:<msgId>"`.
+  `ZaloAdapter` (ChannelAdapter) gửi qua bridge; tin tự gửi từ điện thoại / tiếng vọng tin của mình đi đường `echo`
+  (gộp theo `ref` = id tin trong hộp thư). `ownerUserId` null = số công ty: hội thoại đi qua routing như Messenger.
+  Có `ownerUserId` = số riêng của sale: `InboundService` tạo hội thoại đã giao cho chủ; `RoutingService.keepWithZaloOwner`
+  giữ ở chủ; `requeueWaiting` bỏ qua các hội thoại này.
+  `ZaloService.refresh` (60 s) đọc lại trạng thái bridge; sự kiện `zalo.status` → `AlertService.onZalo` (kind `ZALO`).
+- API người dùng: `GET /api/zalo/accounts`, `POST /api/zalo/accounts/login` (sale: luôn là chính mình; admin: `ownerUserId` hoặc null = số công ty), `GET /api/zalo/accounts/login/:id`,
+  `POST /api/zalo/accounts/:id/reconnect`, `POST /api/zalo/accounts/:id/owner` (admin), `DELETE /api/zalo/accounts/:id`.
+  Giao diện: Quản trị → *Fanpage & Zalo* (mọi số, chọn chia tự động / chỉ giao cho 1 sale); Hồ sơ → *Zalo của tôi*; tab *Zalo* trong hộp thư.
+- Kiểm thử: `apps/zalo-bridge` `npm test` (chuyển đổi tin), `apps/server/scripts/zalo-smoke.mjs` (bridge giả, 38 bước).

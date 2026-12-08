@@ -6,7 +6,7 @@ import { Icon } from '../components/layout/Icon';
 import { LineChart } from '../components/charts/LineChart';
 import { ColumnChart, HBarList, SplitBar } from '../components/charts/BarCharts';
 import { SERIES } from '../components/charts/useWidth';
-import type { User } from '../types';
+import { type User, ROLE_LABEL } from '../types';
 
 /** spec: FR-6.6 / FR-6.7 — statistics & reports. */
 
@@ -18,7 +18,7 @@ const dur = (s: number | null | undefined) => {
 };
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const vnToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
-const roleLabel = (r: string) => (r === 'ADMIN' ? 'Quản trị' : 'Nhân viên');
+const roleLabel = (r: string) => ROLE_LABEL[r] ?? r;
 
 function Kpi({ icon, value, label, sub, tone = 'blue' }: { icon: string; value: React.ReactNode; label: string; sub?: string; tone?: string }) {
   return (

@@ -20,10 +20,22 @@ services:
     environment:
       DB_TYPE: postgres
       DATABASE_URL: postgres://inbox:${POSTGRES_PASSWORD:-inbox}@postgres:5432/inbox
+      ZALO_BRIDGE_URL: http://zalo:3100
     ports: ["127.0.0.1:3000:3000"]
     volumes: [appdata:/data]
     depends_on: [postgres]
 
+  # FR-9.4 — Zalo cá nhân: holds each sale's Zalo Web session (zca-js). Internal only, no published port.
+  zalo:
+    build: apps/zalo-bridge
+    restart: unless-stopped
+    env_file: apps/server/.env
+    environment:
+      ZALO_SERVER_URL: http://server:3000/api
+    volumes: [zalodata:/data]
+    depends_on: [server]
+
 volumes:
   pgdata:
   appdata:
+  zalodata:

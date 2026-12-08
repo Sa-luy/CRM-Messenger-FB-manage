@@ -81,7 +81,7 @@ export class FacebookCredentialsService implements OnModuleInit {
   }
 }
 
-@Roles('ADMIN')
+/* FR-6.12 */ @Roles('SUPER_ADMIN')
 @Controller('settings/facebook')
 export class FacebookCredentialsController {
   constructor(private readonly creds: FacebookCredentialsService) {}

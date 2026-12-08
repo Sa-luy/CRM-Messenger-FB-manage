@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
 
-export type AlertKind = 'QUEUE' | 'BACKLOG' | 'WAIT' | 'REPORT';
+export type AlertKind = 'QUEUE' | 'BACKLOG' | 'WAIT' | 'REPORT' | 'ZALO';
 
 /**
  * spec: FR-4.16 — an urgent notice. userId = the sale it is for; null = for every admin.

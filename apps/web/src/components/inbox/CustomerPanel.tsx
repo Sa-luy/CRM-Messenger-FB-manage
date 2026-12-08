@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useStore } from '../../store/store';
 import { Avatar, PUSH_LABEL, crmLabel, crmTitle, dateTime } from '../../util';
-import type { Lead, LeadExtraction } from '../../types';
+import { type Lead, type LeadExtraction, isAdmin } from '../../types';
 
 interface Note { id: string; authorName: string; text: string; createdAt: string }
 
@@ -61,7 +61,7 @@ export default function CustomerPanel({ id }: { id: string }) {
         <Avatar name={conv.contact?.name} url={conv.contact?.avatarUrl} size={56} />
         <div>
           <div className="name">{conv.contact?.name}</div>
-          <div className="muted small">{conv.page?.name} · Messenger</div>
+          <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : 'Messenger'}</div>
           <div className="muted small">Bắt đầu: {dateTime(conv.createdAt)}</div>
           <div className="muted small">Phụ trách: <b>{conv.assignee?.name ?? 'Chưa giao'}</b></div>
         </div>
@@ -99,7 +99,7 @@ export default function CustomerPanel({ id }: { id: string }) {
             </div>
             <div className="small muted">{l.source === 'AUTO' ? 'Tự động' : 'Thủ công'} · {dateTime(l.createdAt)}</div>
             {(l.pushStatus === 'FAILED' || l.sheetStatus === 'FAILED') && <button className="link" onClick={() => api(`/leads/${l.id}/push`, { method: 'POST' })}>Gửi lại</button>}
-            {me?.role === 'ADMIN' && (l.pushStatus === 'PENDING' || l.pushStatus === 'FAILED') && (
+            {isAdmin(me) && (l.pushStatus === 'PENDING' || l.pushStatus === 'FAILED') && (
               <button className="link small" title="Số này đã có trên CRM (thêm tay / từ nguồn khác): huỷ lệnh gửi, không gửi lại"
                 onClick={() => confirm(`Đánh dấu ${l.phone} đã có trên CRM và huỷ lệnh gửi?`) && api(`/leads/${l.id}/in-crm`, { method: 'POST' })}>Đã có trên CRM</button>
             )}

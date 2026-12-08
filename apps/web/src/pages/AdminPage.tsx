@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useStore } from '../store/store';
-import type { Label, Page, PresenceRow, User } from '../types';
+import { type Label, type Page, type PresenceRow, type User, type Role, isSuper } from '../types';
 import { STATUS_COLOR } from '../util';
+import ZaloAccounts from '../components/ZaloAccounts';
 
 type Score = { userId: string; score: number; onlineHours: number; avgReplySeconds: number | null; replies: number; source?: 'rating' | 'legacy'; ratingTotal?: number; grade?: string };
 const fmtSecs = (n: number) => (n < 60 ? `${n}s` : `${Math.round(n / 60)}p`);
@@ -23,6 +24,10 @@ function namesOf(u: User) {
   const cut = u.name.trim().lastIndexOf(' ');
   return { familyName: cut > 0 ? u.name.slice(0, cut) : '', givenName: u.name.trim().slice(cut + 1) };
 }
+
+/** FR-6.12 — role picker: only a Super Admin grants Admin / Super Admin. */
+const ROLE_TEXT: Record<Role, string> = { AGENT: 'Nhân viên', ADMIN: 'Admin', SUPER_ADMIN: 'Super Admin' };
+const roleOptions = (Object.keys(ROLE_TEXT) as Role[]).map((r) => <option key={r} value={r}>{ROLE_TEXT[r]}</option>);
 
 function Agents() {
   const [users, setUsers] = useState<User[]>([]);
@@ -63,6 +68,8 @@ function Agents() {
   const patch = (id: string, body: Partial<User> & { password?: string }) =>
     api(`/users/${id}`, { method: 'PATCH', json: body }).then(load).catch((x) => setErr(x.message));
   const me = useStore((s) => s.me);
+  /** FR-6.12 — an Admin manages sales only; Admin / Super Admin accounts are the Super Admin's. */
+  const canManage = (u: User) => isSuper(me) || u.role === 'AGENT';
   const [edit, setEdit] = useState<{ id: string; familyName: string; givenName: string; email: string } | null>(null);
   async function saveEdit() {
     if (!edit) return;
@@ -87,7 +94,7 @@ function Agents() {
         <input placeholder="Tên (vd: Lan)" required style={{ width: 110 }} value={f.givenName} onChange={(e) => setF({ ...f, givenName: e.target.value })} />
         <input placeholder="Email" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <input placeholder="Mật khẩu (≥6)" type="password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-        <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="AGENT">Nhân viên</option><option value="ADMIN">Admin</option></select>
+        {isSuper(me) && <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{roleOptions}</select>}
         {!moduleMode && <label className="row gap small">Tối đa<input type="number" min={1} max={100} style={{ width: 70 }} value={f.maxConcurrent} onChange={(e) => setF({ ...f, maxConcurrent: Number(e.target.value) })} /></label>}
         <button className="btn primary">Thêm nhân viên</button>
       </form>
@@ -114,19 +121,23 @@ function Agents() {
             </td>
             <td>{live(u.id) ? (moduleMode ? <span title={`${live(u.id)!.open} hội thoại đang mở`}>{live(u.id)!.pending ?? 0}/{cap}</span> : `${live(u.id)!.open}/${live(u.id)!.max}`) : '—'}</td>
             <td className="nowrap">{(() => { const sc = scoreOf(u.id); if (sc?.source === 'rating') return <a href="/rating" title={`Chấm điểm tháng này: ${sc.ratingTotal} điểm · ${sc.grade}`}><b>{sc.score}%</b> <span className="muted small">{sc.grade}</span></a>; return sc ? <span title={`7 ngày: online ${sc.onlineHours} giờ · ${sc.replies} lần trả lời${sc.avgReplySeconds !== null ? ` · TB ${fmtSecs(sc.avgReplySeconds)}` : ''}`}><b>{sc.score}</b> <span className="muted small">{sc.onlineHours}h · {sc.avgReplySeconds !== null ? fmtSecs(sc.avgReplySeconds) : '—'}</span></span> : '—'; })()}</td>
-            <td><select value={u.role} onChange={(e) => patch(u.id, { role: e.target.value as User['role'] })}><option value="AGENT">Nhân viên</option><option value="ADMIN">Admin</option></select></td>
+            <td>{isSuper(me) && !(u.id === me?.id && u.role === 'SUPER_ADMIN')
+              ? <select value={u.role} onChange={(e) => patch(u.id, { role: e.target.value as Role })}>{roleOptions}</select>
+              : <span className={u.role === 'AGENT' ? '' : 'pill sent'}>{ROLE_TEXT[u.role]}</span>}</td>
             <td><label className="switch" title={u.autoAssign === null || u.autoAssign === undefined ? 'Theo mặc định của vai trò' : 'Đã đặt riêng'}>
-              <input type="checkbox" checked={u.autoAssign ?? u.role === 'AGENT'} onChange={(e) => patch(u.id, { autoAssign: e.target.checked })} />
+              <input type="checkbox" disabled={!canManage(u)} checked={u.autoAssign ?? u.role === 'AGENT'} onChange={(e) => patch(u.id, { autoAssign: e.target.checked })} />
               <span>{(u.autoAssign ?? u.role === 'AGENT') ? 'Có' : 'Không'}</span>
             </label></td>
             {!moduleMode && <td><input type="number" min={1} max={100} style={{ width: 70 }} defaultValue={u.maxConcurrent} onBlur={(e) => Number(e.target.value) !== u.maxConcurrent && patch(u.id, { maxConcurrent: Number(e.target.value) })} /></td>}
             <td>{u.isActive ? <span className="pill sent">Hoạt động</span> : <span className="pill failed">Đã khoá</span>}</td>
             <td className="nowrap">
+              {!canManage(u) ? <span className="muted small" title="Chỉ Super Admin được sửa tài khoản Admin / Super Admin">—</span> : <>
               {edit?.id === u.id
                 ? <><button className="link" onClick={saveEdit}>Lưu</button>{' '}<button className="link" onClick={() => setEdit(null)}>Huỷ</button>{' '}</>
                 : <><button className="link" onClick={() => setEdit({ id: u.id, ...namesOf(u), email: u.email })}>Sửa</button>{' '}</>}
               {u.id !== me?.id && <><button className={`link ${u.isActive ? 'danger' : ''}`} onClick={() => toggleLock(u)}>{u.isActive ? 'Khoá' : 'Mở khoá'}</button>{' '}</>}
               <button className="link" onClick={() => { const p = prompt('Mật khẩu mới (≥6 ký tự)'); if (p) patch(u.id, { password: p }); }}>Đổi mật khẩu</button>
+              </>}
             </td>
           </tr>
         ))}</tbody>
@@ -308,6 +319,7 @@ function Pages() {
           </tr>
         ))}</tbody>
       </table>
+      <ZaloAccounts />
     </>
   );
 }
@@ -532,6 +544,7 @@ function Fairness() {
 const WEEKDAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']] as const;
 
 function Settings() {
+  const me = useStore((s) => s.me);
   const [s, setS] = useState<Record<string, any> | null>(null);
   const [saved, setSaved] = useState('');
   const [tiersText, setTiersText] = useState('');
@@ -722,14 +735,16 @@ function Settings() {
           onChange={(e) => setS({ ...s, 'leads.needKeywords': e.target.value.split('\n').map((x) => x.trim()).filter(Boolean) })} />
       </label>
       <div className="row gap"><button className="btn primary" onClick={save}>Lưu cài đặt</button><span>{saved}</span></div>
-      <h4>Kết nối CRM &amp; Google Sheet</h4>
-      <Integrations />
-      <TelegramBot />
+      {isSuper(me) && <>{/* FR-6.12 — CRM / Sheet / Telegram keys: Super Admin only */}
+        <h4>Kết nối CRM &amp; Google Sheet</h4>
+        <Integrations />
+        <TelegramBot />
+      </>}
     </div>
   );
 }
 
-const TABS = { agents: ['Nhân viên', Agents], pages: ['Fanpage', Pages], labels: ['Nhãn', Labels], settings: ['Cài đặt', Settings] } as const;
+const TABS = { agents: ['Nhân viên', Agents], pages: ['Fanpage & Zalo', Pages], labels: ['Nhãn', Labels], settings: ['Cài đặt', Settings] } as const;
 
 export const ADMIN_TABS = TABS;
 export type AdminTab = keyof typeof TABS;

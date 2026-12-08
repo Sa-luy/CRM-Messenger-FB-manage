@@ -7,6 +7,8 @@ export const configuration = () => ({
   jwtSecret: process.env.JWT_SECRET ?? 'dev-secret',
   encryptionKey: process.env.ENCRYPTION_KEY ?? '',
   storageDir: process.env.STORAGE_DIR ?? './storage',
+  /** FR-9.4 — the Zalo cá nhân bridge (apps/zalo-bridge); docker: http://zalo:3100 */
+  zaloBridgeUrl: process.env.ZALO_BRIDGE_URL ?? 'http://localhost:3100',
   db: {
     type: (process.env.DB_TYPE ?? 'sqlite') as 'sqlite' | 'postgres',
     sqlitePath: process.env.SQLITE_PATH ?? './data/inbox.sqlite',

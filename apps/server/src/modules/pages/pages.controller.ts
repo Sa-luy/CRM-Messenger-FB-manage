@@ -14,12 +14,12 @@ export class PagesController {
 
   @Get() list() { return this.pages.list(); }
 
-  @Roles('ADMIN') @Post()
+  /* FR-6.12 */ @Roles('SUPER_ADMIN') @Post()
   connect(@Body() dto: ConnectPageDto, @CurrentUser() me: AuthUser) { return this.pages.connect(dto.pageId.trim(), dto.accessToken.trim(), me.id); }
 
-  @Roles('ADMIN') @Post(':id/subscribe')
+  @Roles('SUPER_ADMIN') @Post(':id/subscribe')
   subscribe(@Param('id') id: string) { return this.pages.resubscribe(id); }
 
-  @Roles('ADMIN') @Delete(':id')
+  @Roles('SUPER_ADMIN') @Delete(':id')
   remove(@Param('id') id: string, @CurrentUser() me: AuthUser) { return this.pages.remove(id, me.id); }
 }

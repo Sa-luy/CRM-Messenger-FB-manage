@@ -155,7 +155,7 @@ export class IntegrationsService implements OnModuleInit {
   }
 }
 
-@Roles('ADMIN')
+/* FR-6.12 */ @Roles('SUPER_ADMIN')
 @Controller('settings/integrations')
 export class IntegrationsController {
   constructor(private readonly svc: IntegrationsService) {}

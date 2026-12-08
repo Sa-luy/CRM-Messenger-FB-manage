@@ -10,6 +10,8 @@ import { AuthUser } from '../../common/auth.decorators';
 export class AuthService implements OnModuleInit {
   /** Locked accounts: their still-valid JWTs are refused at once (HTTP + realtime). */
   private locked = new Set<string>();
+  /** FR-6.12 — current role per user: a role change applies to tokens already issued. */
+  private roles = new Map<string, AuthUser['role']>();
 
   constructor(@InjectRepository(User) private readonly users: Repository<User>, private readonly jwt: JwtService) {}
 
@@ -31,8 +33,13 @@ export class AuthService implements OnModuleInit {
   }
 
   async onModuleInit() {
-    for (const u of await this.users.findBy({ isActive: false })) this.locked.add(u.id);
+    for (const u of await this.users.find({ select: { id: true, isActive: true, role: true } })) {
+      if (!u.isActive) this.locked.add(u.id);
+      this.roles.set(u.id, u.role);
+    }
   }
+
+  setRole(userId: string, role: AuthUser['role']) { this.roles.set(userId, role); }
 
   setLocked(userId: string, locked: boolean) {
     if (locked) this.locked.add(userId); else this.locked.delete(userId);
@@ -41,6 +48,7 @@ export class AuthService implements OnModuleInit {
   verify(token: string): AuthUser {
     const user = this.jwt.verify<AuthUser>(token);
     if (this.locked.has(user.id)) throw new UnauthorizedException('Tài khoản đã bị khoá');
-    return user;
+    const role = this.roles.get(user.id);
+    return role && role !== user.role ? { ...user, role } : user;
   }
 }

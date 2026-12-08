@@ -9,7 +9,7 @@ class UserDto {
   @IsOptional() @IsString() givenName?: string;
   @IsOptional() @IsEmail() email?: string;
   @IsOptional() @IsString() @MinLength(6) password?: string;
-  @IsOptional() @IsIn(['ADMIN', 'AGENT']) role?: 'ADMIN' | 'AGENT';
+  @IsOptional() @IsIn(['SUPER_ADMIN', 'ADMIN', 'AGENT']) role?: 'SUPER_ADMIN' | 'ADMIN' | 'AGENT';
   @IsOptional() @IsInt() @Min(1) @Max(100) maxConcurrent?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsBoolean() autoAssign?: boolean;
@@ -22,8 +22,8 @@ export class UsersController {
   @Get() list() { return this.users.list(); }
 
   @Roles('ADMIN') @Post()
-  create(@Body() dto: UserDto, @CurrentUser() me: AuthUser) { return this.users.create(dto, me.id); }
+  create(@Body() dto: UserDto, @CurrentUser() me: AuthUser) { return this.users.create(dto, me.id, me); }
 
   @Roles('ADMIN') @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UserDto, @CurrentUser() me: AuthUser) { return this.users.update(id, dto, me.id); }
+  update(@Param('id') id: string, @Body() dto: UserDto, @CurrentUser() me: AuthUser) { return this.users.update(id, dto, me.id, me); }
 }

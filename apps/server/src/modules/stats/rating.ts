@@ -8,7 +8,7 @@ import { AgentDailyStat, Conversation, Lead, LeadExtraction, Message, RatingCrit
 import { SettingsService } from '../settings/settings.service';
 import { inWorkHours } from '../routing/strategies/tiered';
 import { onTimeRate, Quality, replyQuality } from './reply-quality';
-import { AuthUser, CurrentUser, Roles } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, Roles, isAdmin } from '../../common/auth.decorators';
 import { dayRange, ReportService } from './report';
 
 /** Metrics an AUTO criterion can use (all per person, over the month). */
@@ -226,7 +226,7 @@ export class RatingService implements OnModuleInit {
     const criteria = (await this.listCriteria()).filter((c) => c.active);
     const staff = (await this.users.find({ where: { isActive: true }, order: { name: 'ASC' } }))
       .filter((u) => u.role === 'AGENT' || u.autoAssign === true)
-      .filter((u) => me.role === 'ADMIN' || u.id === me.id);
+      .filter((u) => isAdmin(me) || u.id === me.id);
     const ids = staff.map((u) => u.id);
     const [values, manual] = await Promise.all([
       ids.length ? this.metrics(month, ids) : new Map(),

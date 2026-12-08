@@ -90,7 +90,7 @@ export class TelegramService implements OnModuleInit {
   }
 }
 
-@Roles('ADMIN')
+/* FR-6.12 */ @Roles('SUPER_ADMIN')
 @Controller('settings/telegram')
 export class TelegramSettingsController {
   constructor(private readonly tg: TelegramService) {}

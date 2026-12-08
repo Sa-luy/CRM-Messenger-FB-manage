@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Between, FindOptionsWhere, MoreThan, Repository } from 'typeorm';
 import { Contact, Conversation, Lead, LeadExtraction, LeadSource, Message } from '../../database/entities';
-import { AuthUser } from '../../common/auth.decorators';
+import { AuthUser, isAdmin } from '../../common/auth.decorators';
 import { Events } from '../../common/events';
 import { addSystemMessage } from '../../database/system-message';
 import { AuditService } from '../audit/audit.service';
@@ -93,7 +93,7 @@ export class LeadsService {
   async get(id: string, actor: AuthUser) {
     const lead = await this.leads.findOneBy({ id });
     if (!lead) throw new NotFoundException();
-    if (actor.role !== 'ADMIN' && lead.ownerId !== actor.id && lead.createdById !== actor.id) throw new ForbiddenException();
+    if (!isAdmin(actor) && lead.ownerId !== actor.id && lead.createdById !== actor.id) throw new ForbiddenException();
     return lead;
   }
 
@@ -121,7 +121,7 @@ export class LeadsService {
 
   async list(actor: AuthUser, q: LeadQuery) {
     const qb = this.leads.createQueryBuilder('l').orderBy('l.createdAt', 'DESC').take(500);
-    if (actor.role !== 'ADMIN') qb.andWhere('(l.ownerId = :me OR l.createdById = :me)', { me: actor.id });
+    if (!isAdmin(actor)) qb.andWhere('(l.ownerId = :me OR l.createdById = :me)', { me: actor.id });
     else if (q.ownerId) qb.andWhere('l.ownerId = :o', { o: q.ownerId });
     if (q.status) qb.andWhere('l.pushStatus = :s', { s: q.status });
     if (q.source) qb.andWhere('l.source = :src', { src: q.source });

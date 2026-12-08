@@ -15,7 +15,7 @@ import RatingPage from './pages/RatingPage';
 import QuickRepliesPage from './pages/QuickRepliesPage';
 import AdminShell from './components/layout/AdminShell';
 import { AlertBell, AlertToasts } from './components/AlertCenter';
-import type { AgentStatus } from './types';
+import { type AgentStatus, isAdmin, isSuper } from './types';
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { me, myStatus, setStatus, logout, counts, selectedId } = useStore();
@@ -31,8 +31,8 @@ function Shell({ children }: { children: React.ReactNode }) {
         <nav className="nav">
           <NavLink to="/inbox">Hộp thư{counts?.all ? <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b> : null}</NavLink>
           <NavLink to="/leads">Khách tiềm năng</NavLink>
-          {me?.role === 'ADMIN' && <NavLink to="/dashboard">Tổng quan</NavLink>}
-          {me?.role === 'ADMIN' && <NavLink to="/admin/agents">Quản trị</NavLink>}
+          {isAdmin(me) && <NavLink to="/dashboard">Tổng quan</NavLink>}
+          {isAdmin(me) && <NavLink to="/admin/agents">Quản trị</NavLink>}
         </nav>
         <div className="top-actions">
           <AlertBell />
@@ -71,7 +71,7 @@ export default function App() {
       </Routes>
     );
   }
-  const admin = me.role === 'ADMIN';
+  const admin = isAdmin(me);
   return (
     <>
     <AlertToasts />
@@ -102,6 +102,7 @@ function stripTab(search: string) {
 
 function AdminSection() {
   const { tab } = useParams();
-  if (!tab || !(tab in ADMIN_TABS)) return <Navigate to="/admin/agents" replace />;
+  const me = useStore((s) => s.me);
+  if (!tab || !(tab in ADMIN_TABS) || (tab === 'pages' && !isSuper(me))) return <Navigate to="/admin/agents" replace />; // FR-6.12
   return <AdminShell title={ADMIN_TABS[tab as AdminTab][0]}><AdminPage tab={tab as AdminTab} /></AdminShell>;
 }

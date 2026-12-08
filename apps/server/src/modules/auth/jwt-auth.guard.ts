@@ -23,7 +23,8 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, targets);
-    if (roles?.length && !roles.includes(req.user.role)) throw new ForbiddenException();
+    // FR-6.12 — SUPER_ADMIN passes every role check; ADMIN passes 'ADMIN' but not 'SUPER_ADMIN'.
+    if (roles?.length && req.user.role !== 'SUPER_ADMIN' && !roles.includes(req.user.role)) throw new ForbiddenException();
     return true;
   }
 }

@@ -490,3 +490,10 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .post-composer .reply-box { margin: 0; }
 .tiktok-pending { flex: 1; display: grid; place-items: center; text-align: center; padding: 40px 20px; }
 .tiktok-pending p { margin: 6px 0 0; max-width: 420px; }
+
+/* FR-9.4 Zalo cá nhân */
+.zalo-table { width: 100%; margin: 10px 0; }
+.zalo-table td { vertical-align: middle; }
+.zalo-qr { display: flex; gap: 16px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.zalo-qr img { width: 220px; height: 220px; image-rendering: pixelated; border: 1px solid var(--border, #ddd); border-radius: 8px; background: #fff; }
+.panel > .zalo-accounts { margin-top: 24px; }

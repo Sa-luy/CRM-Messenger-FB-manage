@@ -4,7 +4,7 @@ import { useStore } from '../../store/store';
 import { Avatar, timeShort } from '../../util';
 import MessageBubble from './MessageBubble';
 import Composer from './Composer';
-import type { Message } from '../../types';
+import { type Message, isAdmin } from '../../types';
 
 /** Envelope that shows the state: open = read, closed = unread. */
 function MailIcon({ open }: { open: boolean }) {
@@ -56,7 +56,7 @@ export default function ChatPanel({ id }: { id: string }) {
       if (r.conversationId && confirm('Đã nhắn riêng cho khách. Mở cuộc trò chuyện Messenger?')) select(r.conversationId);
     } catch (e: any) { setError(e.message); }
   }
-  const canWrite = me?.role === 'ADMIN' || isMine || !conv.assigneeId;
+  const canWrite = isAdmin(me) || isMine || !conv.assigneeId;
   const age = conv.lastCustomerMessageAt ? Date.now() - new Date(conv.lastCustomerMessageAt).getTime() : 0;
   const lastOutId = [...list].reverse().find((m) => m.direction === 'OUT')?.id;
 
@@ -148,11 +148,12 @@ export default function ChatPanel({ id }: { id: string }) {
         ))}
         <div ref={endRef} />
       </div>
-      {!isComment && age > 24 * 3600_000 && (
+      {!isComment && conv.channel !== 'ZALO' && age > 24 * 3600_000 && (
         <div className="banner warn small">Đã quá 24 giờ kể từ tin nhắn cuối của khách — tin gửi đi cần thẻ HUMAN_AGENT (tối đa 7 ngày).</div>
       )}
       <Composer conversationId={id} suggestion={isComment ? null : suggestion}
-        placeholder={isComment ? 'Trả lời công khai dưới bình luận mới nhất của khách… (Enter để gửi)' : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
+        placeholder={isComment ? 'Trả lời công khai dưới bình luận mới nhất của khách… (Enter để gửi)'
+          : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
         disabledReason={canWrite ? undefined : `Cuộc trò chuyện do ${conv.assignee?.name} phụ trách`} />
     </section>
   );

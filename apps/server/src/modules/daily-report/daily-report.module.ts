@@ -3,7 +3,7 @@ import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { Interval } from '@nestjs/schedule';
 import { Between, In, Repository } from 'typeorm';
 import { AgentDailyStat, Alert, AuditLog, Conversation, DailyReport, User } from '../../database/entities';
-import { AuthUser, CurrentUser, Roles } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, Roles, isAdmin } from '../../common/auth.decorators';
 import { SettingsService } from '../settings/settings.service';
 import { StatsModule } from '../stats/stats.module';
 import { RatingService } from '../stats/rating';
@@ -162,7 +162,7 @@ export class DailyReportService {
     const d = day || vnDay();
     const saved = fresh ? null : await this.reports.findOneBy({ day: d });
     const rep = saved ? { ...(saved.data as object), savedAt: saved.createdAt } as Awaited<ReturnType<DailyReportService['build']>> & { savedAt?: Date } : await this.build(d);
-    if (me.role === 'ADMIN') return rep;
+    if (isAdmin(me)) return rep;
     return { ...rep, text: '', rows: rep.rows.filter((r) => r.userId === me.id) }; // a sale sees only their own part
   }
 

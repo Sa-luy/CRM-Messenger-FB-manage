@@ -18,7 +18,8 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 
 | Vai trò | Mô tả |
 |---|---|
-| **Admin** | Kết nối fanpage, quản lý nhân viên, cấu hình chia việc, nhãn, câu trả lời mẫu, xem toàn bộ hội thoại & lead |
+| **Super Admin** | Toàn quyền hệ thống: mọi quyền của Admin + kết nối/ngắt fanpage, Meta App (App ID/Secret, Verify Token), CRM & Google Sheet, Telegram bot, cấp/sửa tài khoản Admin & Super Admin (FR-6.12) |
+| **Admin** | Vận hành hằng ngày: quản lý tài khoản **nhân viên**, cấu hình chia việc, nhãn, câu trả lời mẫu, chấm điểm, thống kê, xem toàn bộ hội thoại & lead |
 | **Agent (nhân viên)** | Đăng nhập, bật trạng thái online/bận, nhận & chat hội thoại được giao, tạo lead thủ công |
 | **Customer** | Người nhắn tin vào fanpage (không đăng nhập hệ thống) |
 | **Internal Lead API** | Hệ thống nội bộ (cổng mở) nhận khách hàng tiềm năng |
@@ -44,7 +45,7 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 ### FR-2 Hộp thư (tương đương Hộp thư Meta)
 - **FR-2.1** Danh sách hội thoại: avatar, tên khách, đoạn trích tin cuối (“Bạn: …” nếu là tin của page), thời gian, nhãn, chấm chưa đọc, sắp xếp theo tin mới nhất.
   - *Chưa đọc* = nhân viên phụ trách chưa xem: mở hội thoại chỉ đánh dấu đã đọc khi người mở là người phụ trách (hội thoại bình luận: ai mở cũng tính). Admin/nhân viên khác xem, hoặc page trả lời từ Meta, không làm mất chưa đọc; hội thoại được giao (tự động / chuyển) cho sale mới luôn thành chưa đọc với sale đó, kể cả khi trước đó đã có người đọc; nút phong bì vẫn đánh dấu tay được.
-- **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *TikTok*, *Bình luận Facebook*, *Bình luận TikTok* — mỗi tab hiển thị số chưa đọc. Doanh nghiệp không dùng Instagram nên ẩn các tab Instagram (kênh vẫn còn trong code). Tab TikTok báo "Chưa kết nối TikTok" cho tới khi nối tài khoản TikTok doanh nghiệp (FR-9.3). (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
+- **FR-2.2** Tab kênh: *Tất cả*, *Messenger*, *Zalo* (Zalo cá nhân: số công ty và số riêng của sale, FR-9.4), *TikTok*, *Bình luận Facebook*, *Bình luận TikTok* — mỗi tab hiển thị số chưa đọc. Doanh nghiệp không dùng Instagram nên ẩn các tab Instagram (kênh vẫn còn trong code). Tab TikTok báo "Chưa kết nối TikTok" cho tới khi nối tài khoản TikTok doanh nghiệp (FR-9.3). (Phase 1 triển khai Messenger; các kênh khác dùng chung giao diện, xem FR-9.)
   - Nhãn trong danh sách hội thoại gọn, chữ nhỏ: không hiện "Chờ giao"; người phụ trách hiện **Tên** (không họ); "Khách mới" → **New**, "Trả lời quảng cáo" → **QC** (chip quảng cáo cũng là QC, tên QC ở tooltip), "Đủ thông tin" → **Đủ TT**; hội thoại bình luận → **cmt** / **cmt QC**, DM mở từ bình luận → **từ cmt**.
   - Bình luận đã được nhắn riêng (đã chuyển thành tin nhắn Messenger) không còn hiện trong hộp thư (tab Tất cả / Messenger, không tính vào số chưa đọc) — xử lý ở cuộc trò chuyện Messenger; vẫn xem được trong tab Bình luận (theo bài viết).
   - Tin nhắn riêng tự động bị Meta từ chối vì lý do tạm thời (#10: ứng dụng khác như Meta AI đang giữ đoạn chat Messenger của khách; Meta quá tải / giới hạn) thì tự gửi lại sau 2, 5, 15, 30, 60, 120, 240 phút (gửi vào bình luận mới nhất còn nhắn riêng được, trong 7 ngày); gửi được thì nối với cuộc Messenger như bình thường. Ghi chú hệ thống chỉ khi lỗi lần đầu và khi bỏ cuộc. Meta báo #10900 (ứng dụng khác như Meta AI / Business Suite đã nhắn riêng) → coi như đã nhắn riêng, bình luận rời hộp thư như trên.
@@ -127,6 +128,13 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 ### FR-9 Mở rộng kênh (Phase 2+)
 - **FR-9.1** Kênh được trừu tượng qua `ChannelAdapter` (`parseWebhook`, `sendMessage`, `getProfile`); thêm Instagram DM, bình luận FB/IG, Zalo OA chỉ cần thêm adapter + đăng ký.
 - **FR-9.3** TikTok (kênh `TIKTOK`): tin nhắn và bình luận video của tài khoản TikTok doanh nghiệp, cùng giao diện hộp thư / bình luận — chờ nối TikTok Business API.
+- **FR-9.4** Zalo cá nhân (kênh `ZALO`): gắn Zalo **cá nhân** bằng cách quét mã QR (phiên Zalo Web, thư viện không chính thức `zca-js` — có rủi ro Zalo khoá tài khoản; doanh nghiệp đã chấp nhận, không dùng Zalo OA vì OA ít tin).
+  - Hai loại số: (a) **số Zalo công ty** — admin quét mã ở Quản trị → *Fanpage & Zalo*; tin khách được **chia cho sale như Messenger** (cùng cách chia, hàng đợi, trả về hàng đợi khi sale offline). (b) **Zalo riêng của sale** — sale tự quét ở *Hồ sơ → Zalo của tôi* (hoặc admin chọn "Chỉ giao cho" một sale): mỗi hội thoại thuộc sale đó ngay từ đầu, không vào hàng đợi, không chia cho người khác, không trả về hàng đợi khi sale offline; khách nhắn lại thì hội thoại mở lại và về đúng sale đó.
+  - Chỉ tin nhắn 1-1 (bỏ qua nhóm). Sale chỉ thấy và ngắt được số của mình; admin thấy tất cả, đổi được chế độ chia (chia tự động ⇄ chỉ giao cho 1 sale).
+  - Không có khung 24 giờ. Tin sale gửi từ điện thoại cũng hiện trong hộp thư ("… (điện thoại)"); tin gửi từ hộp thư không bị nhân đôi khi Zalo báo lại.
+  - An toàn: trước mỗi tin gửi đi chờ ngẫu nhiên 2–5 giây kèm trạng thái "đang soạn tin"; chỉ trả lời người đã nhắn — không gửi hàng loạt, không kết bạn tự động; không gửi "đã xem".
+  - Phiên bị văng (mở Zalo Web nơi khác, Zalo ngắt, dịch vụ Zalo không chạy) → báo ngay cho admin và sale sở hữu số (chuông + Telegram nếu bật), danh sách Zalo hiện "Mất kết nối" với lý do và nút *Kết nối lại*.
+  - Phiên đăng nhập (cookie) lưu mã hoá AES-GCM bằng `ENCRYPTION_KEY`, không bao giờ ghi log; hệ thống không biết mật khẩu Zalo.
 - **FR-9.2** Bình luận FB (webhook `feed`): mỗi bài viết + người bình luận là 1 hội thoại kiểu `COMMENT`; trả lời công khai hoặc nhắn riêng (private reply).
 
 ## 4. Yêu cầu phi chức năng
@@ -160,4 +168,5 @@ nhân viên chat như trên Meta (văn bản + ảnh/video/âm thanh/file), và 
 - **FR-3.6** Hồ sơ cá nhân: sửa tên/email, Telegram Group ID + bật thông báo khi khách mình phụ trách nhắn, liên kết Facebook để đăng nhập bằng Facebook, đổi mật khẩu.
 - **FR-6.9** Quản trị sửa tên/email nhân viên, đặt trạng thái hộ, khoá tài khoản (đăng xuất ngay mọi thiết bị, token cũ bị từ chối).
 - **FR-6.10** **Báo cáo cuối ngày** (cả 2 module, `report.daily`): lúc giờ đặt, mặc định 5 phút sau hết giờ làm việc (không có thì 23:00), gửi admin (trong app; Telegram khi bật). Mỗi sale: số khách nhận / mục tiêu (Module 1 theo tỉ lệ điểm, Module 2 chia đều) kèm lý do lệch; tốc độ trả lời (Nhanh/Bình thường/Chậm, % trả lời trong số phút cảnh báo, số lần trễ, số khách AI Meta trả lời trước, chưa trả lời); số lần bị nhắc; điểm tháng và lý do từng tiêu chí (tự động: số đo + mức chuẩn + còn thiếu; quản lý chấm: điểm + nhận xét). Sale chỉ xem phần của mình. Thêm chỉ số chấm điểm `on_time_rate`, `late_replies`, `ai_first` (FR-6.8b).
+- **FR-6.12** **Ba vai trò** `SUPER_ADMIN` / `ADMIN` / `AGENT`. Super Admin qua mọi kiểm tra quyền. Chỉ Super Admin: trang Fanpage (kết nối, đăng ký webhook, ngắt, đăng nhập Facebook lấy trang, Meta App), Kết nối CRM & Google Sheet, Telegram bot, tạo/sửa/khoá/đổi mật khẩu tài khoản Admin & Super Admin và cấp vai trò Admin/Super Admin. Admin chỉ tạo/sửa tài khoản nhân viên (vai trò Nhân viên). Luôn còn ít nhất một Super Admin đang hoạt động. Đổi vai trò có hiệu lực ngay với token đang dùng (phiên realtime bị ngắt, đăng nhập lại). Admin đầu tiên được seed là Super Admin.
 - **FR-6.11** Trang **Chính sách quyền riêng tư** công khai tại `/privacy` (HTML tĩnh `apps/web/public/privacy.html`, không cần đăng nhập, đọc được khi không chạy JavaScript) để khai báo trong Meta App; mục `#xoa-du-lieu` là hướng dẫn xoá dữ liệu người dùng.

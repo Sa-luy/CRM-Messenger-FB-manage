@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, auth, qs } from '../api/client';
 import { useStore } from '../store/store';
 import { PUSH_LABEL, crmLabel, crmTitle, dateTime } from '../util';
-import type { Lead } from '../types';
+import { type Lead, isAdmin } from '../types';
 
 export default function LeadsPage() {
   const { me, presence } = useStore();
@@ -36,7 +36,7 @@ export default function LeadsPage() {
         <select value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}>
           <option value="">Mọi nguồn</option><option value="AUTO">Tự động</option><option value="MANUAL">Thủ công</option>
         </select>
-        {me?.role === 'ADMIN' && (
+        {isAdmin(me) && (
           <select value={f.ownerId} onChange={(e) => setF({ ...f, ownerId: e.target.value })}>
             <option value="">Mọi nhân viên</option>{presence.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -56,7 +56,7 @@ export default function LeadsPage() {
               <td className="nowrap">
                 {l.conversationId && <Link to={`/inbox/${l.conversationId}`}>Hội thoại</Link>}{' '}
                 {(l.pushStatus === 'FAILED' || l.sheetStatus === 'FAILED') && <button className="link" onClick={() => api(`/leads/${l.id}/push`, { method: 'POST' }).then(load)}>Gửi lại</button>}{' '}
-                {me?.role === 'ADMIN' && (l.pushStatus === 'PENDING' || l.pushStatus === 'FAILED') && (
+                {isAdmin(me) && (l.pushStatus === 'PENDING' || l.pushStatus === 'FAILED') && (
                   <button className="link" title="Số này đã có trên CRM: huỷ lệnh gửi, không gửi lại"
                     onClick={() => confirm(`Đánh dấu ${l.phone} đã có trên CRM và huỷ lệnh gửi?`) && api(`/leads/${l.id}/in-crm`, { method: 'POST' }).then(load)}>Đã có trên CRM</button>
                 )}

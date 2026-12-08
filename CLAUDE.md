@@ -9,6 +9,7 @@ Facebook fanpage inbox: receives Messenger messages and page comments via webhoo
 Monorepo, no workspaces tool — each app has its own `node_modules`:
 - `apps/server` — NestJS 11 + TypeORM (SQLite locally, Postgres in production) + Socket.IO. Also serves the built web app.
 - `apps/web` — React 19 + Vite + zustand SPA (`api/` REST + socket client, `store/store.ts`, `pages/`, `components/inbox/`).
+- `apps/zalo-bridge` — plain Node (ESM) process holding each sale's personal Zalo Web session via the unofficial `zca-js` (FR-9.4); runs as the `zalo` container, talks to the server over HTTP with a secret derived from `ENCRYPTION_KEY`. `npm test` there; `ZALO_FAKE=1` swaps in a fake Zalo for `scripts/zalo-smoke.mjs`.
 
 ## Spec-driven
 
@@ -48,6 +49,7 @@ They need no Facebook: they insert a fake page row (token encrypted with `ENCRYP
 MESSAGE_SYNC=off PORT=3999 SQLITE_PATH=./data/smoke.sqlite FB_APP_SECRET=test FB_VERIFY_TOKEN=my-verify-token node dist/main.js
 node scripts/smoke.mjs http://localhost:3999 ./data/smoke.sqlite
 ```
+- `zalo-smoke.mjs` Zalo cá nhân: also start the bridge with `ZALO_FAKE=1 ZALO_BRIDGE_PORT=3101 ZALO_SERVER_URL=http://localhost:3999/api ZALO_SEND_DELAY_MS=0-0 ZALO_DATA_DIR=./data/zalo-smoke node ../zalo-bridge/src/index.mjs` and the server with `ZALO_BRIDGE_URL=http://localhost:3101`.
 - `smoke.mjs` core inbox/routing; `tiered-smoke`, `spread-smoke`, `score-smoke` routing modules; `qr-smoke` quick replies.
 - `comments-smoke.mjs` runs a fake Graph API on :3998 — start the server with `GRAPH_BASE_URL=http://localhost:3998` too (`GraphClient` honours that env var).
 - Seed admin login on a local DB: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
@@ -76,7 +78,7 @@ node scripts/smoke.mjs http://localhost:3999 ./data/smoke.sqlite
 
 ## Deployment
 
-Production is a VPS running `docker-compose.vps.yml` (Postgres + app on 127.0.0.1:3000 behind aaPanel's Nginx) in `/opt/inbox`. Deploy = build locally, ship sources, rebuild the container:
+Production is a VPS running `docker-compose.vps.yml` (Postgres + app on 127.0.0.1:3000 behind aaPanel's Nginx, one aaPanel website per domain, see `D:/Chatbot-backup/RESTORE.md`) in `/opt/inbox`. Deploy = build locally, ship sources, rebuild the container:
 ```
 npm run build && tar czf - apps/server/src apps/web/src apps/server/scripts specs | ssh -i ~/.ssh/inbox_vps root@<vps> 'cd /opt/inbox && tar xzf - && docker compose -f docker-compose.vps.yml up -d --build'
 ```

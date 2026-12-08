@@ -5,10 +5,10 @@ import { STATUS_COLOR, STATUS_LABEL } from '../../util';
 import { Avatar } from '../../util';
 import { Icon } from './Icon';
 import { AlertBell } from '../AlertCenter';
-import type { AgentStatus } from '../../types';
+import { type AgentStatus, isAdmin, isSuper, ROLE_LABEL } from '../../types';
 
 /** spec: FR-6.5 — left-sidebar layout for admin pages (the inbox keeps its own layout). */
-const ITEMS: { to: string; label: string; icon: string; admin?: boolean }[] = [
+const ITEMS: { to: string; label: string; icon: string; admin?: boolean; superOnly?: boolean }[] = [
   { to: '/dashboard', label: 'Tổng quan', icon: 'grid', admin: true },
   { to: '/inbox', label: 'Hội thoại', icon: 'chat' },
   { to: '/reports', label: 'Thống kê', icon: 'chart', admin: true },
@@ -16,7 +16,7 @@ const ITEMS: { to: string; label: string; icon: string; admin?: boolean }[] = [
   { to: '/rating', label: 'Chấm điểm', icon: 'star' },
   { to: '/replies', label: 'Tin nhắn mẫu', icon: 'zap' },
   { to: '/admin/agents', label: 'Nhân viên', icon: 'users', admin: true },
-  { to: '/admin/pages', label: 'Fanpage', icon: 'page', admin: true },
+  { to: '/admin/pages', label: 'Fanpage & Zalo', icon: 'page', admin: true, superOnly: true }, // FR-6.12
   { to: '/admin/labels', label: 'Nhãn', icon: 'tag', admin: true },
   { to: '/admin/settings', label: 'Cài đặt', icon: 'settings', admin: true },
   { to: '/profile', label: 'Hồ sơ cá nhân', icon: 'user' },
@@ -42,7 +42,7 @@ export default function AdminShell({ title, children }: { title?: string; childr
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const items = ITEMS.filter((i) => !i.admin || me?.role === 'ADMIN');
+  const items = ITEMS.filter((i) => (!i.admin || isAdmin(me)) && (!i.superOnly || isSuper(me)));
 
   return (
     <div className={`admin ${open ? 'drawer-open' : ''}`}>
@@ -64,7 +64,7 @@ export default function AdminShell({ title, children }: { title?: string; childr
         <div className="sb-foot">
           <div className="sb-me">
             <Avatar name={me?.name} size={34} />
-            <div><b>{me?.name}</b><span>{me?.role === 'ADMIN' ? 'Quản trị viên' : 'Nhân viên'}</span></div>
+            <div><b>{me?.name}</b><span>{ROLE_LABEL[me?.role ?? 'AGENT']}</span></div>
           </div>
           <button className="sb-logout" onClick={logout}><Icon name="logout" /> Đăng xuất</button>
         </div>

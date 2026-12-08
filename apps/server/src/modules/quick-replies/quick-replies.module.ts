@@ -3,7 +3,7 @@ import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { IsBoolean, IsOptional, IsString } from 'class-validator';
 import { IsNull, Repository } from 'typeorm';
 import { QuickReply } from '../../database/entities';
-import { AuthUser, CurrentUser } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, isAdmin } from '../../common/auth.decorators';
 
 /** "/Giá " → "gia": lowercase, no accents, no spaces — what the composer matches after "/". */
 export function cleanShortcut(s: string) {
@@ -37,7 +37,7 @@ export class QuickRepliesService implements OnModuleInit {
   }
 
   private canEdit(q: QuickReply, me: AuthUser) {
-    return q.ownerId === null ? me.role === 'ADMIN' : q.ownerId === me.id;
+    return q.ownerId === null ? isAdmin(me) : q.ownerId === me.id;
   }
 
   private async check(shortcut: string, text: string, ownerId: string | null, exceptId?: string) {
@@ -50,7 +50,7 @@ export class QuickRepliesService implements OnModuleInit {
 
   async create(me: AuthUser, d: QuickReplyDto) {
     // admins add shared templates unless they tick "chỉ mình tôi"; sales always add their own
-    const ownerId = me.role === 'ADMIN' && !d.personal ? null : me.id;
+    const ownerId = isAdmin(me) && !d.personal ? null : me.id;
     const shortcut = cleanShortcut(d.shortcut ?? ''), text = (d.text ?? '').trim();
     await this.check(shortcut, text, ownerId);
     return this.repo.save(this.repo.create({ shortcut, text, ownerId }));

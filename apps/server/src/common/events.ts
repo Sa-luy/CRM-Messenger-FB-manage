@@ -14,6 +14,7 @@ export const Events = {
   LEAD_EXTRACTION_UPDATED: 'lead.extraction.updated', // { conversationId }
   LEAD_CHANGED: 'lead.changed', // { leadId, conversationId? }
   COMMENT_RECEIVED: 'comment.received', // customer comment stored (FR-1.8)  { conversationId, messageId }
+  ZALO_STATUS: 'zalo.status', // FR-9.4 a personal Zalo session went up/down { pageId, name, ownerUserId, connected, note }
   USER_LOCKED: 'user.locked', // { userId } — account locked by an admin: drop its sockets
 } as const;
 
