@@ -22,6 +22,9 @@ export const RATING_METRICS: Record<string, { label: string; unit: string; lower
   resolve_rate: { label: 'Tỉ lệ xử lý xong', unit: '%' },
   phones: { label: 'Số khách xin được SĐT', unit: 'khách' },
   leads: { label: 'Số khách tiềm năng', unit: 'khách' },
+  // FR-6.8 — efficiency and hand-over quality, not just volume
+  phone_rate: { label: 'Tỉ lệ xin được SĐT (trên số khách được giao)', unit: '%' },
+  lead_complete_rate: { label: 'Tỉ lệ khách tiềm năng đủ SĐT + địa chỉ + nhu cầu', unit: '%' },
   on_time_rate: { label: 'Tỉ lệ khách được trả lời đúng hạn (trong số phút cảnh báo)', unit: '%' },
   late_replies: { label: 'Số lần để khách chờ quá số phút cảnh báo', unit: 'lần', lowerIsBetter: true },
   ai_first: { label: 'Số khách AI/Meta phải trả lời trước sale', unit: 'khách', lowerIsBetter: true },
@@ -195,13 +198,17 @@ export class RatingService implements OnModuleInit {
       this.report.agents({ from, to }),
       this.stats.find({ where: { day: Between(from, to), userId: In(ids) } }),
       this.extractions.find({ where: { phoneAt: range, phoneAgentId: In(ids) }, select: { conversationId: true, phoneAgentId: true } }),
-      this.leads.find({ where: { createdAt: range, ownerId: In(ids) }, select: { id: true, ownerId: true } }),
+      this.leads.find({ where: { createdAt: range, ownerId: In(ids) }, select: { id: true, ownerId: true, phone: true, address: true, need: true } }),
       this.quality(r.start, r.end),
     ]);
     const out = new Map<string, Record<string, number | null>>();
+    const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : null);
+    const filled = (v?: string | null) => !!v?.trim();
     for (const id of ids) {
       const p = perf.agents.find((a) => a.id === id);
       const days = daily.filter((d) => d.userId === id);
+      const myPhones = phones.filter((x) => x.phoneAgentId === id).length;
+      const myLeads = leads.filter((x) => x.ownerId === id);
       out.set(id, {
         online_hours: Math.round(days.reduce((s, d) => s + d.onlineSeconds, 0) / 360) / 10,
         active_days: days.filter((d) => d.onlineSeconds > 0).length,
@@ -210,8 +217,10 @@ export class RatingService implements OnModuleInit {
         assigned: p?.assigned ?? 0,
         resolved: p?.resolved ?? 0,
         resolve_rate: p?.resolveRate ?? null,
-        phones: phones.filter((x) => x.phoneAgentId === id).length,
-        leads: leads.filter((x) => x.ownerId === id).length,
+        phones: myPhones,
+        leads: myLeads.length,
+        phone_rate: pct(myPhones, p?.assigned ?? 0),
+        lead_complete_rate: pct(myLeads.filter((l) => filled(l.phone) && filled(l.address) && filled(l.need)).length, myLeads.length),
         on_time_rate: onTimeRate(quality.get(id)),
         late_replies: quality.get(id)?.late ?? 0,
         ai_first: quality.get(id)?.aiFirst ?? 0,
