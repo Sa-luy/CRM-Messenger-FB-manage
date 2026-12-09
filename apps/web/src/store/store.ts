@@ -67,8 +67,7 @@ function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId
     tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'], zalo: ['ZALO', 'DM'],
   };
   const t = tabs[v.tab];
-  if (t && (c.channel !== t[0] || c.type !== t[1])) return false;
-  if (!v.tab.endsWith('_comments') && movedToDm(c)) return false;
+  if (t ? c.channel !== t[0] || c.type !== t[1] : c.type !== 'DM') return false; // FR-2.2 "Tất cả tin nhắn": chats only
   if (v.labelId && !c.labels?.some((l) => l.id === v.labelId)) return false;
   if (v.assigneeId && c.assigneeId !== v.assigneeId) return false;
   switch (v.filter) {

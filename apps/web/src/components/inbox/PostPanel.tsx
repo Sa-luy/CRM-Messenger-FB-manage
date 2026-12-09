@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, mediaUrl } from '../../api/client';
 import { useStore } from '../../store/store';
 import { Avatar, dateTime } from '../../util';
-import type { CommentNode, PostDetail } from '../../types';
+import { isAdmin, type CommentNode, type PostDetail } from '../../types';
 import { postTitle } from './PostList';
 
 /** "2 giờ", "3 ngày" — like Facebook under a comment. */
@@ -35,7 +35,7 @@ function ReplyBox({ placeholder, onSend, autoFocus }: { placeholder: string; onS
 
 /** spec: FR-1.8 — one post with every comment and the page's answers under it, as on Facebook / Business Suite. */
 export default function PostPanel({ postId }: { postId: string }) {
-  const { commentEvent, selectPost, select, setQuery } = useStore();
+  const { commentEvent, selectPost, select, setQuery, me, presence } = useStore();
   const [d, setD] = useState<PostDetail | null>(null);
   const [error, setError] = useState('');
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export default function PostPanel({ postId }: { postId: string }) {
   const load = () => api<PostDetail>(`/comments/posts/${encodeURIComponent(postId)}`).then((r) => {
     setD(r);
     convIds.current = new Set(r.conversationIds);
-    // anyone reading a post has seen its comments (comment threads have no assignee) — FR-2.1
+    // FR-2.1 — opening the post marks read the comments of the sale viewing it
     if (r.unread > 0 && !document.hidden) api(`/comments/posts/${encodeURIComponent(postId)}/read`, { method: 'POST' }).catch(() => undefined);
   }).catch((e) => setError(e.message));
   useEffect(() => { setD(null); setError(''); setReplyTo(null); setShowFull(false); load(); }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,6 +69,9 @@ export default function PostPanel({ postId }: { postId: string }) {
       if (r.conversationId && confirm('Đã nhắn riêng cho khách. Mở cuộc trò chuyện Messenger?')) openChat(r.conversationId);
     });
   };
+  /** FR-1.8 — hand one commenter to a sale (admin, or the sale holding them), like a chat. */
+  const assign = (c: CommentNode, userId: string) => run(() => api(`/conversations/${c.conversationId}/assign`, { method: 'POST', json: { userId } }));
+  const canAssign = (_c: CommentNode) => isAdmin(me); // FR-4.6 — only admins transfer
   const openChat = (id: string) => { setQuery({ tab: 'all' }); select(id); };
   const reply = (target: CommentNode) => async (text: string) => {
     if (await run(() => api(`/comments/messages/${target.id}/reply`, { method: 'POST', json: { text } }))) setReplyTo(null);
@@ -78,6 +81,7 @@ export default function PostPanel({ postId }: { postId: string }) {
   if (error && !d) return <section className="chat"><div className="error pad">{error}</div></section>;
   if (!d) return <section className="chat"><div className="empty-chat muted">Đang tải…</div></section>;
   const p = d.post;
+  const tiktok = p.channel === 'TIKTOK'; // FR-9.3 — no private reply from a TikTok comment
   const stats = [p.reactions !== null && `${p.reactions} cảm xúc`, p.comments !== null && `${p.comments} bình luận`, p.createdAt && new Date(p.createdAt).toLocaleDateString('vi-VN', { day: 'numeric', month: 'long' })].filter(Boolean);
 
   const comment = (c: CommentNode, root: CommentNode) => (
@@ -96,11 +100,19 @@ export default function PostPanel({ postId }: { postId: string }) {
           {c.hidden && <span className="tag">Đã ẩn</span>}
           {!c.deleted && c.externalId && <button className="link" onClick={() => setReplyTo(replyTo === c.id ? null : c.id)}>Trả lời</button>}
           {!c.fromPage && !c.deleted && <>
-            {c.linkedConversationId
+            {tiktok ? null : c.linkedConversationId
               ? <button className="link" onClick={() => openChat(c.linkedConversationId!)}>Xem chat</button>
               : !c.privateReplied && <button className="link" onClick={() => privateMsg(c)}>Nhắn riêng</button>}
-            {c.privateReplied && !c.linkedConversationId && <span className="muted">Đã nhắn riêng</span>}
+            {!tiktok && c.privateReplied && !c.linkedConversationId && <span className="muted">Đã nhắn riêng</span>}
             <button className="link" onClick={() => hide(c)}>{c.hidden ? 'Hiện lại' : 'Ẩn'}</button>
+            {c === root && (canAssign(c)
+              ? <select className="cmt-assign" value={c.assigneeId ?? ''} title="Sale phụ trách khách này" onChange={(e) => e.target.value && assign(c, e.target.value)}>
+                  <option value="" disabled>Chưa giao — chọn sale</option>
+                  {presence.filter((u) => u.status !== 'OFFLINE' || u.id === c.assigneeId).map((u) => (
+                    <option key={u.id} value={u.id}>{u.name} · {u.load?.label ?? `${u.open}/${u.max}`}{u.status !== 'ONLINE' ? ` (${u.status.toLowerCase()})` : ''}</option>
+                  ))}
+                </select>
+              : <span className="muted">{c.assigneeName ? `Phụ trách: ${c.assigneeName}` : 'Chưa giao'}</span>)}
           </>}
         </div>
         {replyTo === c.id && <ReplyBox autoFocus placeholder={`Trả lời ${c.fromPage ? '' : c.author.name + ' '}dưới tên ${p.pageName}…`} onSend={reply(c.fromPage ? root : c)} />}
@@ -118,7 +130,7 @@ export default function PostPanel({ postId }: { postId: string }) {
           <div className="muted small">{p.isAd && <span className="tag ad">QC</span>} {stats.join(' · ')}{stats.length ? ' · ' : ''}{p.pageName}</div>
         </div>
         <div className="chat-actions">
-          <a className="btn" href={p.url} target="_blank" rel="noreferrer">{p.isAd ? 'Xem quảng cáo' : 'Xem trên Facebook'}</a>
+          <a className="btn" href={p.url} target="_blank" rel="noreferrer">{p.isAd ? 'Xem quảng cáo' : tiktok ? 'Xem trên TikTok' : 'Xem trên Facebook'}</a>
         </div>
       </header>
       {error && <div className="error pad">{error}</div>}

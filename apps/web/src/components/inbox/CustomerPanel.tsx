@@ -61,7 +61,7 @@ export default function CustomerPanel({ id }: { id: string }) {
         <Avatar name={conv.contact?.name} url={conv.contact?.avatarUrl} size={56} />
         <div>
           <div className="name">{conv.contact?.name}</div>
-          <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : 'Messenger'}</div>
+          <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : conv.channel === 'TIKTOK' ? 'TikTok' : 'Messenger'}</div>
           <div className="muted small">Bắt đầu: {dateTime(conv.createdAt)}</div>
           <div className="muted small">Phụ trách: <b>{conv.assignee?.name ?? 'Chưa giao'}</b></div>
         </div>

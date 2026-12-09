@@ -14,6 +14,7 @@ import { GraphClient, GraphError } from '../channels/facebook/graph.client';
 import { PagesService } from '../pages/pages.service';
 import { MediaService } from '../media/media.service';
 import { SettingsService } from '../settings/settings.service';
+import { tiktokCommentCall } from '../channels/tiktok/tiktok.adapter';
 import { findPhones } from '../leads/extractors/phone.extractor';
 import { ConversationsService } from './conversations.service';
 import { InboundService } from './inbound.service';
@@ -48,8 +49,8 @@ export function hideReason(text: string | undefined, s: { hidePhone: boolean; hi
 export const fillName = (t: string, name: string | null | undefined) => t.replace(/\{name\}/g, (name ?? '').trim() || 'anh/chị');
 
 /**
- * FR-1.8 — comments on the page's posts and ads. Each commenter × post is one COMMENT conversation (visible to
- * everyone, never routed). A new comment can get, automatically: one private message in Messenger (which opens the
+ * FR-1.8 — comments on the page's posts and ads. Each commenter × post is one COMMENT conversation, routed to a sale
+ * like a Messenger chat (sales see only the comments handed to them). A new comment can get, automatically: one private message in Messenger (which opens the
  * customer's DM, linked back to the comment and the post / ad), one public reply, and is hidden when it shows a phone
  * number or negative words. Sales can do the same by hand from the comment thread.
  */
@@ -106,7 +107,7 @@ export class CommentsService {
     let conv = await this.convs.findOne({ where: { contactId: contact.id, type: 'COMMENT', postId: e.postId } });
     if (!conv) {
       conv = await this.convs.save(this.convs.create({
-        pageId: page.id, contactId: contact.id, channel: page.channel, type: 'COMMENT', status: 'OPEN', lastMessageAt: at,
+        pageId: page.id, contactId: contact.id, channel: page.channel, type: 'COMMENT', status: 'QUEUED', queuedAt: new Date(), lastMessageAt: at,
         postId: e.postId, postText: post.text, postImage: post.image, postUrl: post.url, postIsAd: post.isAd,
       }));
     }
@@ -118,13 +119,16 @@ export class CommentsService {
     await this.convs.update({ id: conv.id }, {
       lastMessageAt: at, lastCustomerMessageAt: at, lastMessagePreview: `💬 ${preview(e.text, photo ? [photo] : undefined)}`,
       lastMessageFromPage: false, awaitingReply: true, unreadCount: conv.unreadCount + 1,
-      ...(conv.status !== 'OPEN' && conv.status !== 'SPAM' ? { status: 'OPEN' as const } : {}),
+      // a commenter writing again: back to their sale, or to the queue when nobody has them yet
+      ...(conv.status === 'SPAM' ? {} : conv.assigneeId ? { status: 'OPEN' as const } : conv.status === 'QUEUED' ? {} : { status: 'QUEUED' as const, queuedAt: new Date() }),
       // posts can be boosted later: refresh what we know about it
       postText: post.text, postImage: post.image ?? conv.postImage, postUrl: post.url, postIsAd: post.isAd || conv.postIsAd,
     });
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: msg.id });
     this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
     this.events.emit(Events.COMMENT_RECEIVED, { conversationId: conv.id, messageId: msg.id });
+    // routed before the automatic private message, so the Messenger chat it opens goes to the same sale
+    if (conv.status !== 'SPAM') await this.events.emitAsync(Events.CONVERSATION_QUEUED, { conversationId: conv.id }).catch((err) => this.log.error(err));
     if (conv.status !== 'SPAM') await this.auto(page, await this.convs.findOneByOrFail({ id: conv.id }), msg, contact, e);
   }
 
@@ -147,6 +151,7 @@ export class CommentsService {
 
   /** Messenger message to the commenter (Meta: one per comment, within 7 days). Returns the DM conversation. */
   async privateReply(page: Page, conv: Conversation, msg: Message, text: string, actor: AuthUser | null): Promise<string | null> {
+    if (page.channel !== 'MESSENGER' && page.channel !== 'INSTAGRAM') throw new BadRequestException('Kênh này không có nhắn riêng từ bình luận');
     if (msg.privateReplied) throw new BadRequestException('Bình luận này đã được nhắn riêng (Meta chỉ cho nhắn riêng 1 lần cho mỗi bình luận)');
     if (Date.now() - new Date(msg.createdAt).getTime() > 7 * 24 * 3600_000) throw new BadRequestException('Bình luận đã quá 7 ngày — Meta không cho nhắn riêng nữa');
     const token = await this.pages.token(page.id);
@@ -225,8 +230,9 @@ export class CommentsService {
 
   /** Public answer under the comment (replying to an answer goes into the same Facebook thread). */
   async publicReply(page: Page, conv: Conversation, target: Message, text: string, actor: AuthUser | null) {
-    const token = await this.pages.token(page.id);
-    const r = await this.graph.request<{ id: string }>('POST', `${target.externalId}/comments`, token, { message: text });
+    const r = page.channel === 'TIKTOK' // FR-9.3 TikTok comments (API pending approval: prototype)
+      ? await tiktokCommentCall('reply')
+      : await this.graph.request<{ id: string }>('POST', `${target.externalId}/comments`, await this.pages.token(page.id), { message: text });
     const who = { senderType: actor ? 'AGENT' as const : 'BOT' as const, senderUserId: actor?.id ?? null, senderName: actor ? actor.name : `${page.name} (tự động)` };
     const echo = await this.messages.findOneBy({ externalId: r.id }); // the feed webhook may have been faster
     let m: Message | null = echo;
@@ -247,8 +253,8 @@ export class CommentsService {
   }
 
   async setHidden(page: Page, conv: Conversation, msg: Message, hidden: boolean, actor: AuthUser | null, reason = '') {
-    const token = await this.pages.token(page.id);
-    await this.graph.request('POST', `${msg.externalId}`, token, { is_hidden: hidden });
+    if (page.channel === 'TIKTOK') await tiktokCommentCall('hide'); // FR-9.3 (API pending approval: prototype)
+    else await this.graph.request('POST', `${msg.externalId}`, await this.pages.token(page.id), { is_hidden: hidden });
     await this.messages.update({ id: msg.id }, { hidden });
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: msg.id });
     if (!actor) await addSystemMessage(this.messages, this.events, conv.id, `🙈 Đã tự ẩn bình luận${reason ? ` (${reason})` : ''} — chỉ khách và bạn bè của khách còn thấy.`);

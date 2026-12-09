@@ -274,6 +274,6 @@ Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZAL
   giữ ở chủ; `requeueWaiting` bỏ qua các hội thoại này.
   `ZaloService.refresh` (60 s) đọc lại trạng thái bridge; sự kiện `zalo.status` → `AlertService.onZalo` (kind `ZALO`).
 - API người dùng: `GET /api/zalo/accounts`, `POST /api/zalo/accounts/login` (sale: luôn là chính mình; admin: `ownerUserId` hoặc null = số công ty), `GET /api/zalo/accounts/login/:id`,
-  `POST /api/zalo/accounts/:id/reconnect`, `POST /api/zalo/accounts/:id/owner` (admin), `DELETE /api/zalo/accounts/:id`.
+  `POST /api/zalo/accounts/:id/reconnect`, `POST /api/zalo/accounts/:id/owner` (admin), `POST /api/zalo/accounts/:id/replace {newId}` (admin — chuyển contact/hội thoại sang số mới, gộp trùng theo id Zalo của khách), `DELETE /api/zalo/accounts/:id`.
   Giao diện: Quản trị → *Fanpage & Zalo* (mọi số, chọn chia tự động / chỉ giao cho 1 sale); Hồ sơ → *Zalo của tôi*; tab *Zalo* trong hộp thư.
 - Kiểm thử: `apps/zalo-bridge` `npm test` (chuyển đổi tin), `apps/server/scripts/zalo-smoke.mjs` (bridge giả, 38 bước).

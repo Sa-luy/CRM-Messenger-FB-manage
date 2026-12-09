@@ -19,7 +19,7 @@ export default function PostList() {
   const [q, setQ] = useState('');
   const [posts, setPosts] = useState<PostRow[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const channel = tab === 'ig_comments' ? 'INSTAGRAM' : 'MESSENGER';
+  const channel = tab === 'ig_comments' ? 'INSTAGRAM' : tab === 'tt_comments' ? 'TIKTOK' : 'MESSENGER'; // FR-9.3
 
   const load = () => api<PostRow[]>('/comments/posts' + qs({ channel, filter, q: q.trim() || undefined })).then(setPosts).catch(() => setPosts([]));
   useEffect(() => { clearTimeout(timer.current); timer.current = setTimeout(load, q ? 300 : 0); }, [channel, filter, q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,7 +43,7 @@ export default function PostList() {
           <button key={p.postId} className={`conv post-row ${selectedPostId === p.postId ? 'selected' : ''} ${p.unread ? 'unread' : ''}`} onClick={() => selectPost(p.postId)}>
             <span className="post-thumb">
               {p.image ? <img src={mediaUrl(p.image)} alt="" /> : <span>{p.isAd ? '📣' : '📝'}</span>}
-              <i className="fb-dot">f</i>
+              {channel === 'TIKTOK' ? <i className="fb-dot tt">♪</i> : <i className="fb-dot">f</i>}
             </span>
             <div className="conv-body">
               <div className="conv-top">

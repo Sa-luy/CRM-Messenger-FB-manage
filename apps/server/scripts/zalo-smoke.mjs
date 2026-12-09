@@ -140,6 +140,32 @@ ok(rc.status < 300, 'reconnect accepted');
 const up = await until(async () => (await call('/zalo/accounts', { token: admin })).body[0]?.connected);
 ok(!!up, 'connected again');
 
+// 7b) the company SIM is lost: a new number is scanned, a customer already writes to it, then the admin replaces
+const nStart = await call('/zalo/accounts/login', { token: admin, method: 'POST', json: {} });
+await until(async () => (await call(`/zalo/accounts/login/${nStart.body.id}`, { token: admin })).body.state === 'qr');
+await fake('scan', { uid: 'Z300', name: 'Zalo Công ty mới' });
+const nDone = await until(async () => { const r = await call(`/zalo/accounts/login/${nStart.body.id}`, { token: admin }); return r.body.state === 'done' ? r.body : null; });
+ok(!!nDone?.accountId, 'new company number linked');
+await fake('inbound', { uid: 'Z300', threadId: 'C1', content: 'Anh nhắn qua số mới nè' });
+await until(async () => { const b = (await call('/conversations?tab=zalo', { token: admin })).body; return (b.items ?? b).length >= 2; });
+ok((await call(`/zalo/accounts/${acc[0].id}/replace`, { token: lan.token, method: 'POST', json: { newId: nDone.accountId } })).status === 403, 'a sale cannot replace numbers');
+const rep = await call(`/zalo/accounts/${acc[0].id}/replace`, { token: admin, method: 'POST', json: { newId: nDone.accountId } });
+ok(rep.status < 300 && rep.body.customers >= 1 && rep.body.merged === 1, `old number replaced (${rep.body.customers} customers, ${rep.body.merged} merged)`);
+const after = (await call('/conversations?tab=zalo', { token: admin })).body; const afterItems = after.items ?? after;
+const c1 = afterItems.find((c) => c.contact?.externalId === 'C1' || c.id === conv.id);
+ok(afterItems.filter((c) => c.contact?.name === 'Khách Zalo C1').length === 1 && c1?.id === conv.id, 'one chat for the customer: the old one kept');
+let hist = (await call(`/conversations/${conv.id}/messages`, { token: admin })).body; hist = hist.items ?? hist;
+ok(hist.some((m) => m.text?.includes('16kWh')) && hist.some((m) => m.text === 'Anh nhắn qua số mới nè'), 'old history and the message to the new number are in the same chat');
+const accs = (await call('/zalo/accounts', { token: admin })).body;
+ok(accs.length === 1 && accs[0].id === nDone.accountId, 'only the new number is listed');
+await fake('inbound', { uid: 'Z300', threadId: 'C1', content: 'Tin tiếp theo' });
+ok(!!(await until(async () => { let h = (await call(`/conversations/${conv.id}/messages`, { token: admin })).body; h = h.items ?? h; return h.some((m) => m.text === 'Tin tiếp theo'); })), 'next messages to the new number land in the old chat');
+const r2 = new FormData(); r2.append('text', 'Dạ em nhận được rồi ạ');
+await fetch(`${BASE}/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: r2 });
+await sleep(1200);
+ok((await sent()).some((m) => m.uid === 'Z300' && m.threadId === 'C1' && m.text === 'Dạ em nhận được rồi ạ'), 'replies to the old chat go out from the new number');
+acc[0] = accs[0];
+
 // 8) a sale cannot remove it; the admin can
 ok((await call(`/zalo/accounts/${acc[0].id}`, { token: lan.token, method: 'DELETE' })).status === 403, 'a sale cannot disconnect the Zalo number');
 ok((await call(`/zalo/accounts/${acc[0].id}`, { token: admin, method: 'DELETE' })).status < 300, 'admin disconnects it');

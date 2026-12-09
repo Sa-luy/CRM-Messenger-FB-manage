@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { SettingsService } from '../settings/settings.service';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, Repository } from 'typeorm';
@@ -27,6 +28,7 @@ export class PresenceService {
     @InjectRepository(Conversation) private readonly convs: Repository<Conversation>,
     private readonly config: ConfigService,
     private readonly events: EventEmitter2,
+    private readonly settings: SettingsService,
   ) {}
 
   isConnected(userId: string) {
@@ -140,9 +142,19 @@ export class PresenceService {
   async list() {
     const users = await this.users.find({ where: { isActive: true }, order: { name: 'ASC' } });
     const [counts, pending] = await Promise.all([this.openCounts(), this.pendingCounts(users.map((u) => u.id))]);
-    return users.map((u) => ({
-      id: u.id, name: u.name, role: u.role, status: this.effective(u), open: counts.get(u.id) ?? 0, max: u.maxConcurrent, autoAssign: receivesAutoAssign(u),
-      pending: pending.get(u.id) ?? 0, // FR-4.12/4.15 — customers waiting for this sale's reply (what modules 1/2 count)
-    }));
+    // FR-4.12/4.15 — what limits a sale depends on the routing mode: modules 1/2 count customers waiting for their reply
+    // against the module's cap (per-user maxConcurrent is ignored there); the other modes count open chats / maxConcurrent
+    const st = this.settings.get('routing.strategy');
+    const moduleCap = st === 'spread' ? Number(this.settings.get('routing.spreadCap')) : st === 'tiered' ? Math.max(...(this.settings.get('routing.tiers') as number[])) : null;
+    return users.map((u) => {
+      const open = counts.get(u.id) ?? 0, waiting = pending.get(u.id) ?? 0;
+      return {
+        id: u.id, name: u.name, role: u.role, status: this.effective(u), open, max: u.maxConcurrent, autoAssign: receivesAutoAssign(u),
+        pending: waiting,
+        load: moduleCap !== null
+          ? { n: waiting, cap: moduleCap, label: `${waiting}/${moduleCap} chưa trả lời` }
+          : { n: open, cap: u.maxConcurrent, label: `${open}/${u.maxConcurrent}` },
+      };
+    });
   }
 }

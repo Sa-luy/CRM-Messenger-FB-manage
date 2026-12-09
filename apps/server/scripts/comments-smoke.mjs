@@ -5,6 +5,7 @@
 import { createHmac, createCipheriv, randomBytes, randomUUID } from 'crypto';
 import { createServer } from 'http';
 import Database from 'better-sqlite3';
+import { io } from 'socket.io-client';
 
 const BASE = process.argv[2] ?? 'http://localhost:3999';
 const DB = process.argv[3] ?? './data/smoke.sqlite';
@@ -63,11 +64,28 @@ const enc = Buffer.concat([c.update('FAKE_TOKEN', 'utf8'), c.final()]);
 new Database(DB).prepare(`INSERT OR IGNORE INTO pages (id, channel, externalId, name, accessTokenEnc, isActive, createdAt) VALUES (?, 'MESSENGER', 'PAGE1', 'GS Power', ?, 1, datetime('now'))`)
   .run(randomUUID(), [iv, c.getAuthTag(), enc].map((b) => b.toString('base64')).join('.'));
 const admin = (await call('/auth/login', { method: 'POST', json: { email: 'admin@example.com', password: 'admin123' } })).body.token;
+// a sale online with auto routing on: a comment turned into a Messenger chat must reach them
+await call('/settings', { token: admin, method: 'PUT', json: { 'routing.autoAssign': true, 'routing.workHours': { enabled: false } } });
+const saleEmail = `cmt${Date.now()}@example.com`;
+await call('/users', { token: admin, method: 'POST', json: { name: 'Sale Cmt', email: saleEmail, password: 'secret123', maxConcurrent: 5 } });
+const sale = (await call('/auth/login', { method: 'POST', json: { email: saleEmail, password: 'secret123' } })).body;
+const sock = io(BASE + '/inbox', { auth: { token: sale.token }, transports: ['websocket'] });
+await new Promise((r) => sock.on('connect', r));
+await sleep(500);
 
 // 1) first comment → thread + private reply (DM linked to comment and ad post) + public reply
 await feed({ verb: 'add', comment_id: 'PAGE1_POST1_C1', from: { id: 'U1', name: 'Nguyễn Văn Bình' }, message: 'Combo này giá bao nhiêu vậy shop?' });
 const thread = await until(async () => (await call('/conversations?tab=fb_comments', { token: admin })).body.items?.[0]);
 ok(thread?.type === 'COMMENT' && thread.post?.isAd && thread.post.text?.includes('10kWh'), 'comment thread created with its post (ad)');
+const routedCmt = await until(async () => { const t = (await call(`/conversations/${thread.id}`, { token: admin })).body; return t.assigneeId === sale.user.id ? t : null; });
+ok(!!routedCmt, 'the comment thread is routed to the online sale like a chat');
+const other = await (async () => {
+  const em = `cmt2${Date.now()}@example.com`;
+  await call('/users', { token: admin, method: 'POST', json: { name: 'Sale Khác', email: em, password: 'secret123', maxConcurrent: 5 } });
+  return (await call('/auth/login', { method: 'POST', json: { email: em, password: 'secret123' } })).body;
+})();
+ok((await call(`/conversations/${thread.id}`, { token: other.token })).status === 403, 'another sale cannot open a comment handed to someone else');
+ok(!(await call('/comments/posts', { token: other.token })).body.length && (await call('/comments/posts', { token: sale.token })).body.length === 1, 'the post view lists only the comments of the sale');
 const dmId = await until(async () => (await call(`/conversations/${thread.id}`, { token: admin })).body.linkedConversationId);
 ok(!!dmId, 'private reply opened a linked Messenger conversation');
 const priv = calls.find((x) => x.path === 'PAGE1/messages' && x.json.recipient?.comment_id === 'PAGE1_POST1_C1');
@@ -75,6 +93,8 @@ ok(priv?.json.message.text.includes('Nguyễn Văn Bình'), 'private message sen
 const dm = (await call(`/conversations/${dmId}`, { token: admin })).body;
 ok(dm.type === 'DM' && dm.origin?.text?.includes('giá bao nhiêu') && dm.post?.isAd, 'DM keeps the comment and the ad post');
 ok(dm.labels.some((l) => l.name === 'Trả lời quảng cáo'), 'DM from an ad comment gets the ad label');
+const routedDm = await until(async () => { const d = (await call(`/conversations/${dmId}`, { token: admin })).body; return d.assigneeId === sale.user.id && d.status === 'OPEN' ? d : null; });
+ok(!!routedDm, 'the Messenger chat from the comment goes to the sale holding the comment');
 const dmMsgs = (await call(`/conversations/${dmId}/messages`, { token: admin })).body;
 ok(dmMsgs.some((m) => m.direction === 'SYSTEM' && m.text.includes('bình luận bài quảng cáo')) && dmMsgs.some((m) => m.direction === 'OUT' && m.senderType === 'BOT'), 'DM shows the comment note and our private message');
 ok(calls.some((x) => x.path === 'PAGE1_POST1_C1/comments'), 'public reply posted under the comment');
@@ -145,3 +165,4 @@ await sleep(16000);
 ok(calls.filter((x) => x.json.recipient?.comment_id === 'PAGE1_POST1_C10').length === 1, 'and is not retried');
 
 graph.close();
+sock.close();

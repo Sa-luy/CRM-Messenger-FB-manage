@@ -13,7 +13,8 @@ import ReportsPage from './pages/ReportsPage';
 import ProfilePage from './pages/ProfilePage';
 import RatingPage from './pages/RatingPage';
 import QuickRepliesPage from './pages/QuickRepliesPage';
-import AdminShell from './components/layout/AdminShell';
+import AdminShell, { SideNav } from './components/layout/AdminShell';
+import { Icon } from './components/layout/Icon';
 import { AlertBell, AlertToasts } from './components/AlertCenter';
 import { type AgentStatus, isAdmin, isSuper } from './types';
 
@@ -21,9 +22,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { me, myStatus, setStatus, logout, counts, selectedId } = useStore();
   const path = useLocation().pathname;
   const inChat = !!selectedId && path.startsWith('/inbox');
+  const [menu, setMenu] = useState(false);
   return (
     <div className={`shell ${inChat ? 'in-chat' : ''}`}>
+      {/* spec: FR-6.5 — the full menu (Chấm điểm, Tin nhắn mẫu, Hồ sơ…) slides out from the inbox too */}
+      <div className={`inbox-drawer ${menu ? 'open' : ''}`}>
+        <SideNav onClose={() => setMenu(false)} />
+        <div className="sb-backdrop" onClick={() => setMenu(false)} />
+      </div>
       <header className="topbar">
+        <button className="icon-btn inbox-burger" onClick={() => setMenu(true)} aria-label="Mở menu" title="Menu"><Icon name="menu" size={22} /></button>
         <div className="brand">
           <h1>Hộp thư</h1>
           <span>Trả lời tin nhắn, chia việc tự động và ghi nhận khách hàng tiềm năng.</span>

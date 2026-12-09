@@ -43,8 +43,24 @@ export class RoutingService {
 
   // ---------- event handlers ----------
 
+  /** FR-1.8 — a comment thread, or the Messenger chat a comment opened: to the given sale (the one holding the comment), else routed. */
+  @OnEvent(Events.CONVERSATION_QUEUED, { async: true, promisify: true })
+  async onQueued(e: { conversationId: string; assigneeId?: string | null }) {
+    if (e.assigneeId) {
+      const to = e.assigneeId;
+      await this.mutex.runExclusive(async () => {
+        const conv = await this.convs.findOneBy({ id: e.conversationId });
+        if (!conv || conv.status === 'SPAM' || conv.assigneeId) return;
+        await this.applyAssignment(conv, to, null);
+        this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
+      }).catch((err) => this.log.error(err));
+      return;
+    }
+    return this.onMessage(e);
+  }
+
   @OnEvent(Events.MESSAGE_RECEIVED, { async: true, promisify: true })
-  async onMessage(e: MessageReceivedEvent) {
+  async onMessage(e: Pick<MessageReceivedEvent, 'conversationId'>) {
     if (await this.keepWithZaloOwner(e.conversationId)) return; // FR-9.4
     if (!this.settings.get('routing.autoAssign')) return;
     await this.mutex.runExclusive(async () => {
@@ -272,7 +288,8 @@ export class RoutingService {
     await this.mutex.runExclusive(async () => {
       const conv = await this.convs.findOneBy({ id: conversationId });
       if (!conv) throw new NotFoundException();
-      if (!isAdmin(actor) && conv.assigneeId !== actor.id) throw new ForbiddenException('Chỉ người phụ trách hoặc admin được chuyển');
+      // spec: FR-4.6 — only admins (Admin / Super Admin) hand conversations over; sales cannot transfer
+      if (!isAdmin(actor)) throw new ForbiddenException('Chỉ admin được chuyển khách cho nhân viên khác');
       await this.applyAssignment(conv, toUserId, actor);
     });
   }

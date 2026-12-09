@@ -29,7 +29,9 @@ export interface Message {
   /** comments (FR-1.8) */
   hidden?: boolean; privateReplied?: boolean; deleted?: boolean;
 }
-export interface PresenceRow { id: string; name: string; role: Role; status: AgentStatus; open: number; max: number; pending?: number }
+export interface PresenceRow { id: string; name: string; role: Role; status: AgentStatus; open: number; max: number; pending?: number;
+  /** FR-4.12 — load as the current routing mode counts it, e.g. "3/20 chưa trả lời" (module 2) or "4/5" */
+  load?: { n: number; cap: number; label: string } }
 /** address = province only; addressDetail = số nhà/thôn/xã… */
 export interface LeadExtraction { conversationId: string; phone: string | null; address: string | null; addressDetail?: string | null; need: string | null }
 export type PushStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
@@ -56,10 +58,10 @@ export interface CommentNode {
   id: string; conversationId: string; externalId: string | null; fromPage: boolean;
   author: { name: string; avatarUrl: string | null }; text: string | null; attachments: Attachment[] | null;
   hidden: boolean; deleted: boolean; privateReplied: boolean; isNew: boolean; createdAt: string;
-  linkedConversationId: string | null; replies: CommentNode[];
+  linkedConversationId: string | null; assigneeId: string | null; assigneeName: string | null; replies: CommentNode[];
 }
 export interface PostDetail {
-  post: { id: string; pageId: string; pageName: string; text: string | null; image: string | null; url: string; isAd: boolean;
+  post: { id: string; pageId: string; pageName: string; channel?: Conversation['channel']; text: string | null; image: string | null; url: string; isAd: boolean;
     reactions: number | null; comments: number | null; createdAt: string | null };
   conversationIds: string[]; unread: number; comments: CommentNode[];
 }

@@ -80,11 +80,13 @@ export default function ChatPanel({ id }: { id: string }) {
         <Avatar name={conv.contact?.name} url={conv.contact?.avatarUrl} size={44} />
         <div className="chat-title">
           <div className="name">{conv.contact?.name}</div>
-          {isComment ? <div className="muted small">Bình luận trên {conv.post?.isAd ? 'bài quảng cáo' : 'bài viết'} · trả lời ở đây sẽ hiện công khai dưới bình luận</div> : <select className="assign" value={conv.assigneeId ?? ''} disabled={!canWrite}
+          {isComment ? <div className="muted small">Bình luận trên {conv.post?.isAd ? 'bài quảng cáo' : 'bài viết'} · trả lời ở đây sẽ hiện công khai dưới bình luận</div>
+            /* spec: FR-4.6 — only admins pick who handles a chat; a sale just sees who has it */
+            : !isAdmin(me) ? <div className="muted small">Phụ trách: {isMine ? 'bạn' : conv.assignee?.name ?? 'chưa giao'}</div> : <select className="assign" value={conv.assigneeId ?? ''} disabled={!canWrite}
             onChange={(e) => e.target.value === me?.id && !conv.assigneeId ? act('claim') : act('assign', { userId: e.target.value })}>
             <option value="" disabled>Chỉ định cuộc trò chuyện này</option>
             {presence.filter((p) => p.status !== 'OFFLINE' || p.id === conv.assigneeId).map((p) => (
-              <option key={p.id} value={p.id}>{p.name} · {p.open}/{p.max}{p.status !== 'ONLINE' ? ` (${p.status.toLowerCase()})` : ''}</option>
+              <option key={p.id} value={p.id}>{p.name} · {p.load?.label ?? `${p.open}/${p.max}`}{p.status !== 'ONLINE' ? ` (${p.status.toLowerCase()})` : ''}</option>
             ))}
           </select>}
         </div>
@@ -153,7 +155,7 @@ export default function ChatPanel({ id }: { id: string }) {
       )}
       <Composer conversationId={id} suggestion={isComment ? null : suggestion}
         placeholder={isComment ? 'Trả lời công khai dưới bình luận mới nhất của khách… (Enter để gửi)'
-          : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
+          : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : conv.channel === 'TIKTOK' ? 'Trả lời qua TikTok… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)' : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
         disabledReason={canWrite ? undefined : `Cuộc trò chuyện do ${conv.assignee?.name} phụ trách`} />
     </section>
   );

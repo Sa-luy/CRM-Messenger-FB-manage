@@ -68,6 +68,19 @@ export default function ZaloAccounts({ mine = false }: { mine?: boolean }) {
       load();
     } catch (e: any) { setError(e.message); }
   }
+  /** FR-9.4 — a lost company SIM: its customers and chat history move to the new number. */
+  async function replace(a: ZaloAccount, newId: string) {
+    const n = rows.find((x) => x.id === newId);
+    if (!n || !confirm(`Thay số Zalo "${a.name}" bằng "${n.name}"?
+
+Toàn bộ khách và tin cũ của "${a.name}" chuyển sang "${n.name}" (khách đã nhắn số mới được gộp vào cuộc trò chuyện cũ). Số "${a.name}" sẽ bị ngắt. Không hoàn tác được.`)) return;
+    setError(null);
+    try {
+      const r = await api<{ customers: number; merged: number }>(`/zalo/accounts/${a.id}/replace`, { method: 'POST', json: { newId } });
+      alert(`Đã chuyển ${r.customers} khách sang "${n.name}"${r.merged ? `, gộp ${r.merged} cuộc trò chuyện` : ''}.`);
+      load();
+    } catch (e: any) { setError(e.message); }
+  }
   async function changeOwner(a: ZaloAccount, ownerUserId: string) {
     try { await api(`/zalo/accounts/${a.id}/owner`, { method: 'POST', json: { ownerUserId: ownerUserId || null } }); load(); }
     catch (e: any) { setError(e.message); }
@@ -78,8 +91,8 @@ export default function ZaloAccounts({ mine = false }: { mine?: boolean }) {
       <h4>{mine ? 'Zalo của tôi' : 'Zalo cá nhân'}</h4>
       <div className="muted small">
         {mine
-          ? <>Gắn Zalo riêng của bạn: tin khách nhắn vào số của bạn hiện ở tab <b>Zalo</b>, <b>chỉ giao cho bạn</b>, và bạn trả lời ngay trong hộp thư.</>
-          : <>Quét mã QR bằng Zalo của số công ty: tin khách nhắn vào số đó hiện ở tab <b>Zalo</b> và được <b>chia cho sale như Messenger</b> (hoặc chọn “Chỉ giao cho” một sale). Số Zalo riêng sale tự gắn ở Hồ sơ cũng hiện ở đây.</>}
+          ? <>Gắn Zalo của <b>SIM công ty cấp cho bạn</b>: tin khách nhắn vào số này hiện ở tab <b>Zalo</b>, <b>chỉ giao cho bạn</b>, và bạn trả lời ngay trong hộp thư. Mất SIM: nhận SIM mới, tạo Zalo, quét mã ở đây rồi báo quản trị “Thay bằng số mới” để giữ khách và tin cũ.</>
+          : <>Quét mã QR bằng Zalo của số công ty: tin khách nhắn vào số đó hiện ở tab <b>Zalo</b> và được <b>chia cho sale như Messenger</b> (hoặc chọn “Chỉ giao cho” một sale). Số SIM công ty sale tự gắn ở Hồ sơ cũng hiện ở đây. Mất SIM: sau khi số mới đã quét, chọn <b>“Thay bằng số mới…”</b> ở số cũ để chuyển khách và tin cũ sang số mới.</>}
         {' '}Chỉ tin nhắn 1-1, không gồm nhóm. Hệ thống chỉ trả lời người đã nhắn, mỗi tin chờ 2–5 giây như người gõ.
         <br /><b>Lưu ý:</b> sau khi gắn, <b>không mở Zalo Web (chat.zalo.me) trên máy tính</b> cho số này, vì như vậy sẽ làm văng kết nối. Zalo trên điện thoại vẫn dùng bình thường.
         Đây là cách kết nối không chính thức của Zalo: tránh nhắn hàng loạt để không bị khoá tài khoản.
@@ -91,9 +104,11 @@ export default function ZaloAccounts({ mine = false }: { mine?: boolean }) {
           <tbody>
             {rows.map((a) => (
               <tr key={a.id}>
-                <td className="row gap">
-                  <span className="avatar" style={{ width: 28, height: 28, background: "#0068ff" }}>{a.pictureUrl ? <img src={mediaUrl(a.pictureUrl)} alt="" /> : "Z"}</span>
-                  <span>{a.name}</span>
+                <td>
+                  <div className="row gap">
+                    <span className="avatar" style={{ width: 28, height: 28, background: "#0068ff" }}>{a.pictureUrl ? <img src={mediaUrl(a.pictureUrl)} alt="" /> : "Z"}</span>
+                    <span>{a.name}</span>
+                  </div>
                 </td>
                 {admin && (
                   <td>
@@ -108,9 +123,17 @@ export default function ZaloAccounts({ mine = false }: { mine?: boolean }) {
                     ? <span className="ok-text">● Đang kết nối</span>
                     : <span className="error">● Mất kết nối{a.note ? ` — ${a.note}` : ''}</span>}
                 </td>
-                <td className="row gap end">
-                  {!a.connected && <button className="btn" onClick={() => act(a, 'reconnect')}>Kết nối lại</button>}
-                  <button className="btn" onClick={() => act(a, 'remove')}>Ngắt</button>
+                <td>
+                  <div className="row gap end">
+                    {!a.connected && <button className="btn" onClick={() => act(a, 'reconnect')}>Kết nối lại</button>}
+                    {admin && rows.length > 1 && (
+                      <select value="" title="Mất SIM: chuyển khách và tin cũ của số này sang số Zalo mới đã quét" onChange={(e) => e.target.value && replace(a, e.target.value)}>
+                        <option value="">Thay bằng số mới…</option>
+                        {rows.filter((x) => x.id !== a.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                    )}
+                    <button className="btn" onClick={() => act(a, 'remove')}>Ngắt</button>
+                  </div>
                 </td>
               </tr>
             ))}

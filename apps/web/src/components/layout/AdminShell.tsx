@@ -36,26 +36,22 @@ function useLogo() {
   return ok;
 }
 
-export default function AdminShell({ title, children }: { title?: string; children: React.ReactNode }) {
-  const { me, myStatus, setStatus, logout, counts } = useStore();
+/** The left menu, shared by admin pages and the inbox's slide-out drawer (FR-6.5). */
+export function SideNav({ onClose }: { onClose: () => void }) {
+  const { me, logout, counts } = useStore();
   const logoOk = useLogo();
-  const [open, setOpen] = useState(false);
-  const loc = useLocation();
-  useEffect(() => setOpen(false), [loc.pathname]);
   const items = ITEMS.filter((i) => (!i.admin || isAdmin(me)) && (!i.superOnly || isSuper(me)));
-
   return (
-    <div className={`admin ${open ? 'drawer-open' : ''}`}>
       <aside className="sidebar">
         <div className="sb-brand">
           {logoOk
             ? <img className="sb-logo-img" src="/logo.png" alt="Logo" />
             : <><span className="sb-logo"><Icon name="sun" size={22} /></span><div><b>Hộp thư Fanpage</b><span>Quản trị</span></div></>}
-          <button className="icon-btn sb-close" onClick={() => setOpen(false)} aria-label="Đóng menu"><Icon name="close" /></button>
+          <button className="icon-btn sb-close" onClick={onClose} aria-label="Đóng menu"><Icon name="close" /></button>
         </div>
         <nav className="sb-nav">
           {items.map((i) => (
-            <NavLink key={i.to} to={i.to}>
+            <NavLink key={i.to} to={i.to} onClick={onClose}>
               <Icon name={i.icon} /> <span>{i.label}</span>
               {i.to === '/inbox' && !!counts?.all && <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b>}
             </NavLink>
@@ -69,6 +65,18 @@ export default function AdminShell({ title, children }: { title?: string; childr
           <button className="sb-logout" onClick={logout}><Icon name="logout" /> Đăng xuất</button>
         </div>
       </aside>
+  );
+}
+
+export default function AdminShell({ title, children }: { title?: string; children: React.ReactNode }) {
+  const { myStatus, setStatus } = useStore();
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname]);
+
+  return (
+    <div className={`admin ${open ? 'drawer-open' : ''}`}>
+      <SideNav onClose={() => setOpen(false)} />
       <div className="sb-backdrop" onClick={() => setOpen(false)} />
       <div className="admin-main">
         <header className="admin-top">

@@ -1,7 +1,7 @@
 import { isAdmin } from '../../types';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, Filter } from '../../store/store';
-import { Avatar, timeShort } from '../../util';
+import { Avatar, channelBadgeKey, timeShort } from '../../util';
 
 const FILTERS: { key: Filter; label: string; adminOnly?: boolean }[] = [
   { key: '', label: 'Tất cả' },
@@ -9,7 +9,7 @@ const FILTERS: { key: Filter; label: string; adminOnly?: boolean }[] = [
   { key: 'starred', label: 'Ưu tiên' },
   { key: 'ad', label: 'Tin trả lời quảng cáo' },
   { key: 'mine', label: 'Của tôi' },
-  { key: 'queue', label: 'Chưa giao' },
+  { key: 'queue', label: 'Chưa giao', adminOnly: true }, // FR-2.2 sales do not see the queue size
   { key: 'done', label: 'Đã xong' },
   { key: 'archived', label: 'Lưu trữ' },
   { key: 'spam', label: 'Spam' },
@@ -33,7 +33,7 @@ export default function ConversationList() {
       <div className="conv-tools">
         <input className="search" placeholder="🔍 Tìm tên, SĐT, nội dung…" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="chips">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => !f.adminOnly || isAdmin(s.me)).map((f) => (
             <button key={f.key} className={s.filter === f.key ? 'chip active' : 'chip'} onClick={() => s.setQuery({ filter: f.key })}>
               {f.label}{f.key === 'queue' && s.counts?.queue ? ` (${s.counts.queue})` : ''}
             </button>
@@ -58,7 +58,7 @@ export default function ConversationList() {
       }}>
         {s.conversations.map((c) => (
           <button key={c.id} className={`conv ${s.selectedId === c.id ? 'selected' : ''} ${c.unreadCount ? 'unread' : ''}`} onClick={() => s.select(c.id)}>
-            <Avatar name={c.contact?.name} url={c.contact?.avatarUrl} size={48} badge />
+            <Avatar name={c.contact?.name} url={c.contact?.avatarUrl} size={48} badge={channelBadgeKey(c.channel, c.type)} />
             <div className="conv-body">
               <div className="conv-top">
                 <span className="conv-name">{c.contact?.name ?? 'Khách hàng'}</span>
@@ -67,11 +67,14 @@ export default function ConversationList() {
               </div>
               <div className="conv-preview">{c.lastMessageFromPage ? 'Bạn: ' : ''}{c.lastMessagePreview}</div>
               <div className="conv-meta">
+                {/* spec: FR-9.4 — which Zalo number the customer wrote to (company number or the sale's own) */}
+                {c.channel === 'ZALO' && c.page && <span className="tag zl" title={`Số Zalo: ${c.page.name}`}>Z · {c.page.name}</span>}
                 {c.type === 'COMMENT' && <span className="tag cmt" title={c.post?.text ?? ''}>{c.post?.isAd ? 'cmt QC' : 'cmt'}</span>}
                 {c.type === 'DM' && c.origin && <span className="tag cmt" title={c.origin.text ?? ''}>từ cmt{c.post?.isAd ? ' QC' : ''}</span>}
                 {c.negative && <span className="tag neg" title={`Từ khoá: ${c.negative.words}`}>⚠️ Tiêu cực</span>}
                 {c.status === 'DONE' && <span className="tag">Đã xong</span>}
-                {c.assignee && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}>{c.assignee.givenName ?? c.assignee.name}</span>}
+                {/* FR-2.2 — the sale's own chats need no name chip; others' (admin view) still show it */}
+                {c.assignee && c.assignee.id !== s.me?.id && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}>{c.assignee.givenName ?? c.assignee.name}</span>}
                 {c.adId && <span className="tag ad" title={`Trả lời quảng cáo: ${c.adTitle ?? ''} · ad_id ${c.adId}`}>QC</span>}
                 {(() => {
                   // the ad chip above already says "QC"

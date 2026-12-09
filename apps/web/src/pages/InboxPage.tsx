@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import type { Page } from '../types';
 import { useParams } from 'react-router-dom';
 import { useStore, Tab } from '../store/store';
 import ConversationList from '../components/inbox/ConversationList';
@@ -31,9 +33,12 @@ function TikTokPending({ comments }: { comments: boolean }) {
 export default function InboxPage() {
   const { id } = useParams();
   const { tab, setQuery, counts, selectedId, select, selectedPostId } = useStore();
+  // FR-9.3 — the TikTok tabs work once a TikTok account is connected; until then they say so
+  const [tiktokOn, setTiktokOn] = useState(false);
+  useEffect(() => { api<Page[]>('/pages').then((p) => setTiktokOn(p.some((x) => x.channel === 'TIKTOK' && x.isActive))).catch(() => undefined); }, []);
   // FR-1.8 — comment tabs: posts with their comments, as in Business Suite
-  const posts = tab === 'fb_comments' || tab === 'ig_comments';
-  const tiktok = tab === 'tiktok' || tab === 'tt_comments';
+  const posts = tab === 'fb_comments' || tab === 'ig_comments' || (tab === 'tt_comments' && tiktokOn);
+  const tiktok = (tab === 'tiktok' || tab === 'tt_comments') && !tiktokOn;
 
   useEffect(() => {
     if (id && id !== selectedId) select(id);

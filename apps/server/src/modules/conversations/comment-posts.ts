@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, MoreThan, Not, Repository } from 'typeorm';
 import { Conversation, Message } from '../../database/entities';
-import { AuthUser, CurrentUser } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, isAdmin } from '../../common/auth.decorators';
 import { Events } from '../../common/events';
 import { fold, preview } from '../../common/text.util';
 import { GraphClient } from '../channels/facebook/graph.client';
@@ -11,7 +11,7 @@ import { PagesService } from '../pages/pages.service';
 import { CommentsService } from './comments.service';
 import { ConversationsService } from './conversations.service';
 
-type Channel = 'MESSENGER' | 'INSTAGRAM';
+type Channel = 'MESSENGER' | 'INSTAGRAM' | 'TIKTOK';
 export type PostFilter = '' | 'unread' | 'unanswered' | 'ad';
 const PAGE_CONTACT = 'p:';
 const STATS_TTL = 2 * 60_000;
@@ -27,6 +27,8 @@ export interface CommentNode {
   hidden: boolean; deleted: boolean; privateReplied: boolean; isNew: boolean; createdAt: Date;
   /** DM opened from this commenter (private reply), if any. */
   linkedConversationId: string | null;
+  /** FR-1.8 — the sale handling this commenter (customer comments only). */
+  assigneeId: string | null; assigneeName: string | null;
   replies: CommentNode[];
 }
 
@@ -48,7 +50,7 @@ export class CommentPostsService {
     private readonly events: EventEmitter2,
   ) {}
 
-  async list(q: { channel?: Channel; filter?: PostFilter; q?: string }): Promise<PostRow[]> {
+  async list(u: AuthUser, q: { channel?: Channel; filter?: PostFilter; q?: string }): Promise<PostRow[]> {
     const since = new Date(Date.now() - 180 * 24 * 3600_000);
     const rows = await this.convs.find({
       where: { type: 'COMMENT', channel: q.channel ?? 'MESSENGER', status: Not(In(['ARCHIVED', 'SPAM'])), lastMessageAt: MoreThan(since), page: { isActive: true } },
@@ -56,7 +58,7 @@ export class CommentPostsService {
     });
     const posts = new Map<string, { row: PostRow; hay: string[] }>();
     for (const c of rows) {
-      if (!c.postId) continue;
+      if (!c.postId || !this.conversations.canAccess(c, u)) continue; // FR-1.8 a sale sees the comments handed to them
       let p = posts.get(c.postId);
       if (!p) {
         // rows are newest first: the first one of a post carries its latest activity and the freshest post info
@@ -90,8 +92,9 @@ export class CommentPostsService {
       .map((p) => p.row);
   }
 
-  async get(postId: string) {
-    const convs = await this.convs.find({ where: { type: 'COMMENT', postId }, relations: { contact: true, page: true }, order: { createdAt: 'ASC' } });
+  async get(u: AuthUser, postId: string) {
+    const convs = (await this.convs.find({ where: { type: 'COMMENT', postId }, relations: { contact: true, page: true, assignee: true }, order: { createdAt: 'ASC' } }))
+      .filter((c) => this.conversations.canAccess(c, u)); // FR-1.8 a sale sees the comments handed to them
     const head = convs.find((c) => c.page?.isActive) ?? convs[0];
     if (!head) throw new NotFoundException('Không tìm thấy bài viết');
     const msgs = await this.messages.find({
@@ -115,7 +118,8 @@ export class CommentPostsService {
         id: m.id, conversationId: m.conversationId, externalId: m.externalId, fromPage,
         author: fromPage ? pageAuthor : { name: c.contact?.name ?? m.senderName ?? 'Khách', avatarUrl: c.contact?.avatarUrl ?? null },
         text: m.text, attachments: m.attachments, hidden: m.hidden, deleted: m.deleted, privateReplied: m.privateReplied,
-        isNew: fresh.has(m.id), createdAt: m.createdAt, linkedConversationId: fromPage ? null : c.linkedConversationId, replies: [],
+        isNew: fresh.has(m.id), createdAt: m.createdAt, linkedConversationId: fromPage ? null : c.linkedConversationId,
+        assigneeId: fromPage ? null : c.assigneeId, assigneeName: fromPage ? null : c.assignee?.name ?? null, replies: [],
       });
       const parentExt = m.parentExternalId;
       const parent = parentExt ? msgs.find((x) => x.externalId === parentExt) : undefined;
@@ -131,10 +135,10 @@ export class CommentPostsService {
       else nodes.get(root)!.replies.push(n);
     }
     roots.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)); // newest first, like Business Suite
-    const stats = await this.postStats(head.pageId, postId);
+    const stats = head.page.channel === 'TIKTOK' ? { reactions: null, comments: null, createdAt: null } : await this.postStats(head.pageId, postId); // FR-9.3 no Graph for TikTok
     return {
       post: {
-        id: postId, pageId: head.pageId, pageName: head.page.name, text: head.postText, image: convs.find((c) => c.postImage)?.postImage ?? null,
+        id: postId, pageId: head.pageId, pageName: head.page.name, channel: head.page.channel, text: head.postText, image: convs.find((c) => c.postImage)?.postImage ?? null,
         url: head.postUrl ?? `https://www.facebook.com/${postId}`, isAd: convs.some((c) => c.postIsAd), ...stats,
       },
       conversationIds: convs.map((c) => c.id),
@@ -160,9 +164,10 @@ export class CommentPostsService {
     return v;
   }
 
-  /** Anyone opening a post has seen its comments (comment threads have no assignee). spec: FR-2.1 */
-  async read(postId: string) {
-    const unread = await this.convs.find({ select: { id: true }, where: { type: 'COMMENT', postId, unreadCount: MoreThan(0) } });
+  /** Opening a post marks read the comments of its sale (or all, for an admin). spec: FR-2.1 */
+  async read(u: AuthUser, postId: string) {
+    const unread = (await this.convs.find({ where: { type: 'COMMENT', postId, unreadCount: MoreThan(0) }, relations: { contact: true } }))
+      .filter((c) => isAdmin(u) ? !c.assigneeId || c.assigneeId === u.id : c.assigneeId === u.id);
     if (!unread.length) return { ok: true, changed: 0 };
     await this.convs.update({ id: In(unread.map((c) => c.id)) }, { unreadCount: 0 });
     for (const c of unread) this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: c.id });
@@ -184,7 +189,7 @@ export class CommentPostsService {
   async comment(postId: string, text: string, actor: AuthUser) {
     text = (text ?? '').trim();
     if (!text) throw new BadRequestException('Nhập nội dung bình luận');
-    const any = await this.convs.findOne({ where: { type: 'COMMENT', postId }, relations: { page: true } });
+    const any = (await this.convs.find({ where: { type: 'COMMENT', postId }, relations: { page: true, contact: true } })).find((c) => this.conversations.canAccess(c, actor));
     if (!any) throw new NotFoundException('Không tìm thấy bài viết');
     const page = any.page;
     const token = await this.pages.token(page.id);
@@ -205,11 +210,11 @@ export class CommentPostsService {
 export class CommentPostsController {
   constructor(private readonly svc: CommentPostsService) {}
 
-  @Get('posts') list(@Query('channel') channel?: Channel, @Query('filter') filter?: PostFilter, @Query('q') q?: string) {
-    return this.svc.list({ channel: channel === 'INSTAGRAM' ? 'INSTAGRAM' : 'MESSENGER', filter, q });
+  @Get('posts') list(@CurrentUser() u: AuthUser, @Query('channel') channel?: Channel, @Query('filter') filter?: PostFilter, @Query('q') q?: string) {
+    return this.svc.list(u, { channel: channel === 'INSTAGRAM' || channel === 'TIKTOK' ? channel : 'MESSENGER', filter, q });
   }
-  @Get('posts/:postId') get(@Param('postId') postId: string) { return this.svc.get(postId); }
-  @Post('posts/:postId/read') read(@Param('postId') postId: string) { return this.svc.read(postId); }
+  @Get('posts/:postId') get(@CurrentUser() u: AuthUser, @Param('postId') postId: string) { return this.svc.get(u, postId); }
+  @Post('posts/:postId/read') read(@CurrentUser() u: AuthUser, @Param('postId') postId: string) { return this.svc.read(u, postId); }
   @Post('posts/:postId/comment') comment(@Param('postId') postId: string, @Body() b: { text?: string }, @CurrentUser() u: AuthUser) {
     return this.svc.comment(postId, b?.text ?? '', u);
   }

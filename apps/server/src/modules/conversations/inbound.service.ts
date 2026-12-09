@@ -243,6 +243,18 @@ export class InboundService {
       const now = new Date();
       await this.convs.update({ id: conv.id }, { lastMessageAt: now, lastMessagePreview: preview(o.replyText), lastMessageFromPage: true });
     }
+    // FR-1.8 — the commenter is now a Messenger chat: it goes to the sale holding the comment (no second routing),
+    // else to the queue and the next sale; a chat already with a sale stays theirs
+    const cur = await this.convs.findOneByOrFail({ id: conv.id });
+    if (cur.status !== 'SPAM') {
+      if (cur.assigneeId) {
+        if (cur.status !== 'OPEN') await this.convs.update({ id: conv.id }, { status: 'OPEN', closedAt: null, closedById: null });
+      } else {
+        if (cur.status !== 'QUEUED') await this.convs.update({ id: conv.id }, { status: 'QUEUED', queuedAt: new Date(), closedAt: null, closedById: null });
+        const holder = (await this.convs.findOneBy({ id: c.id }))?.assigneeId ?? null;
+        await this.events.emitAsync(Events.CONVERSATION_QUEUED, { conversationId: conv.id, assigneeId: holder });
+      }
+    }
     this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
     return conv.id;
   }

@@ -1,3 +1,4 @@
+import type React from 'react';
 import { mediaUrl } from './api/client';
 
 export function timeShort(iso?: string | null) {
@@ -16,13 +17,24 @@ export function dateTime(iso?: string | null) {
 
 const COLORS = ['#f97316', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#eab308', '#ef4444'];
 
-export function Avatar({ name, url, size = 40, badge }: { name?: string | null; url?: string | null; size?: number; badge?: boolean }) {
+/** Channel badge on the avatar (FR-2.2): each channel has its own mark so a mixed inbox reads at a glance. */
+const BADGE: Record<string, { cls: string; title: string; mark: React.ReactNode }> = {
+  MESSENGER: { cls: 'ms', title: 'Messenger', mark: <svg viewBox="0 0 24 24" width="10" height="10"><path d="M3 15l6.5-6.5 3.5 3.5 8-5.5-6.5 6.5-3.5-3.5z" fill="currentColor" /></svg> },
+  FB_COMMENT: { cls: 'fb', title: 'Bình luận Facebook', mark: 'f' },
+  INSTAGRAM: { cls: 'ig', title: 'Instagram', mark: '◎' },
+  ZALO: { cls: 'zl', title: 'Zalo', mark: 'Z' },
+  TIKTOK: { cls: 'tt', title: 'TikTok', mark: '♪' },
+};
+export const channelBadgeKey = (channel?: string, type?: string) =>
+  channel === 'MESSENGER' && type === 'COMMENT' ? 'FB_COMMENT' : channel ?? 'MESSENGER';
+
+export function Avatar({ name, url, size = 40, badge }: { name?: string | null; url?: string | null; size?: number; badge?: string }) {
   const initials = (name ?? '?').split(' ').filter(Boolean).slice(-2).map((w) => w[0]).join('').toUpperCase();
   const color = COLORS[(name ?? '').split('').reduce((s, c) => s + c.charCodeAt(0), 0) % COLORS.length];
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: url ? undefined : color }}>
       {url ? <img src={mediaUrl(url)} alt="" /> : initials}
-      {badge && <span className="avatar-badge" title="Messenger">✉</span>}
+      {badge && BADGE[badge] && <span className={`avatar-badge ${BADGE[badge].cls}`} title={BADGE[badge].title}>{BADGE[badge].mark}</span>}
     </span>
   );
 }

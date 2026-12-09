@@ -80,7 +80,12 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .unread-dot { position: absolute; right: 12px; top: 40px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
 .avatar { position: relative; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
 .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.avatar-badge { position: absolute; right: -2px; bottom: -2px; background: var(--blue); color: #fff; border: 2px solid #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 9px; display: grid; place-items: center; }
+.avatar-badge { position: absolute; right: -2px; bottom: -2px; background: var(--blue); color: #fff; border: 2px solid #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 10px; font-weight: 700; line-height: 1; display: grid; place-items: center; }
+.avatar-badge.ms { background: linear-gradient(45deg, #0099ff, #a033ff 60%, #ff5280); }
+.avatar-badge.fb { background: #1877f2; font-family: Arial, sans-serif; font-size: 12px; }
+.avatar-badge.ig { background: linear-gradient(45deg, #f58529, #dd2a7b 50%, #8134af); }
+.avatar-badge.zl { background: #0068ff; font-family: Arial, sans-serif; }
+.avatar-badge.tt { background: #000; }
 
 .empty-chat { flex: 1; display: grid; place-items: center; }
 .chat { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -446,6 +451,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .cmt-actions .tag { font-size: 11px; }
 .bubble.dim { opacity: .55; }
 .tag.cmt { border-color: #7c3aed; color: #7c3aed; }
+.tag.zl { border-color: #0068ff; color: #0068ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
 .icon-btn.sq.unread-on { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
 
 /* FR-1.1 — Facebook did not grant every permission we asked for */
@@ -457,6 +463,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .post-thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 .post-thumb.lg { width: 44px; height: 44px; }
 .post-thumb .fb-dot { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; border-radius: 50%; background: #1877f2; color: #fff; font: 700 11px/16px Arial, sans-serif; text-align: center; font-style: normal; border: 2px solid #fff; }
+.post-thumb .fb-dot.tt { background: #000; }
 .post-row .conv-preview { margin-bottom: 4px; }
 .tag.new { border-color: #1877f2; color: #1877f2; background: #e7f0fd; }
 .post-panel .chat-title .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -497,3 +504,11 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .zalo-qr { display: flex; gap: 16px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .zalo-qr img { width: 220px; height: 220px; image-rendering: pixelated; border: 1px solid var(--border, #ddd); border-radius: 8px; background: #fff; }
 .panel > .zalo-accounts { margin-top: 24px; }
+.cmt-assign { font-size: 12px; padding: 1px 4px; max-width: 180px; }
+
+/* inbox slide-out menu (FR-6.5) — same sidebar as admin pages, as a drawer on every screen size */
+.inbox-burger { display: inline-grid; place-items: center; flex: none; }
+.inbox-drawer .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 50; transform: translateX(-100%); transition: transform .2s; box-shadow: 8px 0 30px rgba(0,0,0,.15); }
+.inbox-drawer.open .sidebar { transform: none; }
+.inbox-drawer .sb-close { display: inline-grid; place-items: center; }
+.inbox-drawer.open .sb-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 45; }

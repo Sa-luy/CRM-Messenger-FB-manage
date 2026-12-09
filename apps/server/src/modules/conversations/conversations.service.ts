@@ -44,7 +44,6 @@ export class ConversationsService {
   canAccess(c: Conversation, u: AuthUser) {
     if (isAdmin(u)) return true;
     if (c.assigneeId === u.id) return true;
-    if (c.type === 'COMMENT') return true; // FR-1.8 comment threads are not routed: every sale can answer / hide
     if (c.status === 'QUEUED' && this.settings.get('routing.agentCanSeeQueue')) return true;
     return !c.assigneeId && c.contact?.lastAssigneeId === u.id;
   }
@@ -74,7 +73,6 @@ export class ConversationsService {
       w.where('c.assigneeId = :me', { me: u.id })
         .orWhere('(c.assigneeId IS NULL AND contact.lastAssigneeId = :meText)', { meText: u.id }); // own param: uuid vs varchar on Postgres
       if (this.settings.get('routing.agentCanSeeQueue')) w.orWhere("c.status = 'QUEUED'");
-      w.orWhere("c.type = 'COMMENT'");
     }));
   }
 
@@ -85,6 +83,7 @@ export class ConversationsService {
     };
     const t = tab && map[tab];
     if (t) qb.andWhere('c.channel = :ch AND c.type = :ty', { ch: t[0], ty: t[1] });
+    else qb.andWhere("c.type = 'DM'"); // FR-2.2 "Tất cả tin nhắn" = private chats only; comments live in their own tabs
   }
 
   async list(u: AuthUser, q: ListQuery) {
@@ -95,8 +94,6 @@ export class ConversationsService {
       .leftJoinAndSelect('c.labels', 'labels');
     this.visibility(qb, u);
     this.tab(qb, q.tab);
-    // FR-1.8 — a comment thread that became a Messenger chat is handled there: off the inbox, kept in the post view only
-    if (q.tab !== 'fb_comments' && q.tab !== 'ig_comments' && q.tab !== 'tt_comments') qb.andWhere(`NOT (${MOVED_TO_DM})`);
 
     const hidden: ConversationStatus[] = ['ARCHIVED', 'SPAM'];
     switch (q.filter) {
@@ -154,9 +151,9 @@ export class ConversationsService {
     const rows = await qb.groupBy('c.channel').addGroupBy('c.type').addGroupBy(`CASE WHEN ${MOVED_TO_DM} THEN 1 ELSE 0 END`)
       .getRawMany<{ channel: string; type: string; moved: string | number; n: string }>();
     const get = (ch: string, ty: string) => rows.filter((r) => r.channel === ch && r.type === ty).reduce((s, r) => s + Number(r.n), 0);
-    const queue = await this.convs.count({ where: { status: 'QUEUED' } });
+    const queue = isAdmin(u) ? await this.convs.count({ where: { status: 'QUEUED' } }) : 0; // FR-2.2 the queue size is for admins only
     return {
-      all: rows.filter((r) => !Number(r.moved)).reduce((s, r) => s + Number(r.n), 0), // FR-1.8 moved-to-DM comments are not in the inbox
+      all: rows.filter((r) => r.type === 'DM').reduce((s, r) => s + Number(r.n), 0), // FR-2.2 "Tất cả tin nhắn": private chats only
       messenger: get('MESSENGER', 'DM'), instagram: get('INSTAGRAM', 'DM'),
       fb_comments: get('MESSENGER', 'COMMENT'), ig_comments: get('INSTAGRAM', 'COMMENT'),
       tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'), zalo: get('ZALO', 'DM'),

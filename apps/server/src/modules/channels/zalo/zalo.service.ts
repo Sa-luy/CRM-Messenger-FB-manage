@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 import { In, Repository } from 'typeorm';
-import { Page, User } from '../../../database/entities';
+import { Alert, Contact, Conversation, Lead, LeadExtraction, Message, Note, Page, User } from '../../../database/entities';
 import { AuthUser, isAdmin } from '../../../common/auth.decorators';
 import { encrypt } from '../../../common/crypto.util';
 import { Events } from '../../../common/events';
@@ -166,6 +166,61 @@ export class ZaloService {
     await this.pages.update({ id }, { isActive: false, linkConnected: false, linkNote: 'Đã ngắt kết nối', linkChangedAt: new Date() });
     await this.audit.log(u.id, 'zalo.disconnect', 'page', id);
     return { ok: true };
+  }
+
+  /**
+   * FR-9.4 — a company SIM was lost: the new number (already scanned) takes over the old one. Every customer and chat of
+   * the old number moves to the new one, so the history stays; a customer who already wrote to the new number gets their
+   * new messages merged into their old chat. The new number keeps the old one's mode (shared / one sale); the old number
+   * is disconnected.
+   */
+  async replace(u: AuthUser, oldId: string, newId: string) {
+    if (!isAdmin(u)) throw new ForbiddenException();
+    if (!newId || oldId === newId) throw new BadRequestException('Chọn số Zalo mới');
+    const from = await this.own(u, oldId);
+    const to = await this.pages.findOneBy({ id: newId, channel: 'ZALO', isActive: true });
+    if (!to) throw new BadRequestException('Số Zalo mới chưa được kết nối');
+    const moved = { customers: 0, merged: 0 };
+    await this.pages.manager.transaction(async (m) => {
+      for (const old of await m.findBy(Contact, { pageId: from.id })) {
+        const dup = await m.findOneBy(Contact, { pageId: to.id, externalId: old.externalId });
+        if (dup) {
+          // the customer already wrote to the new number: their new chat joins the old one
+          const keep = await m.findOne(Conversation, { where: { contactId: old.id, type: 'DM' }, order: { createdAt: 'DESC' } });
+          for (const c of await m.findBy(Conversation, { contactId: dup.id })) {
+            if (keep) {
+              await m.update(Message, { conversationId: c.id }, { conversationId: keep.id });
+              await m.update(Note, { conversationId: c.id }, { conversationId: keep.id });
+              await m.update(Alert, { conversationId: c.id }, { conversationId: keep.id });
+              await m.update(Lead, { conversationId: c.id }, { conversationId: keep.id });
+              if (await m.existsBy(LeadExtraction, { conversationId: keep.id })) await m.delete(LeadExtraction, { conversationId: c.id });
+              else await m.update(LeadExtraction, { conversationId: c.id }, { conversationId: keep.id });
+              const newer = (c.lastMessageAt?.getTime() ?? 0) > (keep.lastMessageAt?.getTime() ?? 0);
+              await m.update(Conversation, { id: keep.id }, {
+                unreadCount: keep.unreadCount + c.unreadCount, awaitingReply: keep.awaitingReply || c.awaitingReply,
+                ...(newer ? { lastMessageAt: c.lastMessageAt, lastMessagePreview: c.lastMessagePreview, lastMessageFromPage: c.lastMessageFromPage,
+                  lastCustomerMessageAt: c.lastCustomerMessageAt ?? keep.lastCustomerMessageAt, status: c.status, assigneeId: c.assigneeId ?? keep.assigneeId } : {}),
+              });
+              await m.delete(Conversation, { id: c.id });
+              moved.merged++;
+            } else {
+              await m.update(Conversation, { id: c.id }, { contactId: old.id });
+            }
+          }
+          await m.update(Lead, { contactId: dup.id }, { contactId: old.id });
+          await m.delete(Contact, { id: dup.id });
+        }
+        await m.update(Contact, { id: old.id }, { pageId: to.id });
+        await m.update(Conversation, { contactId: old.id }, { pageId: to.id });
+        moved.customers++;
+      }
+      await m.update(Page, { id: to.id }, { ownerUserId: from.ownerUserId });
+      await m.update(Page, { id: from.id }, { isActive: false, linkConnected: false, linkNote: `Đã thay bằng số ${to.name}`, linkChangedAt: new Date() });
+    });
+    await this.bridge.remove(zaloUid(from.externalId)).catch((e) => this.log.warn(`bridge remove: ${e.message}`));
+    await this.audit.log(u.id, 'zalo.replace', 'page', from.id, { to: to.id, ...moved });
+    this.log.log(`Zalo ${from.name} replaced by ${to.name}: ${moved.customers} customers, ${moved.merged} chats merged`);
+    return { ok: true, ...moved };
   }
 
   /** Admin: pin a Zalo account (its future chats) to one sale, or null to share them out by routing. */

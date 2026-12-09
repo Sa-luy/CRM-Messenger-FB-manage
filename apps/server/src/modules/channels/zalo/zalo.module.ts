@@ -38,6 +38,9 @@ export class ZaloAccountsController {
   @Post(':id/owner') owner(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() b: { ownerUserId: string | null }) {
     return this.zalo.setOwner(u, id, b?.ownerUserId);
   }
+  @Post(':id/replace') replace(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() b: { newId: string }) {
+    return this.zalo.replace(u, id, b?.newId);
+  }
   @Delete(':id') remove(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.zalo.remove(u, id); }
 }
 

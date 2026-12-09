@@ -79,7 +79,6 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   private rooms(c: Pick<Conversation, 'assigneeId' | 'status' | 'type'> & { contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
     const r = new Set<string>(['admins']);
-    if (c.type === 'COMMENT') r.add('everyone');
     if (c.assigneeId) r.add(`user:${c.assigneeId}`);
     if (c.status === 'QUEUED') r.add('queue');
     if (!c.assigneeId && c.contact?.lastAssigneeId) r.add(`user:${c.contact.lastAssigneeId}`);

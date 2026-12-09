@@ -16,6 +16,7 @@ import { SettingsModule } from './modules/settings/settings.service';
 import { ChannelsCoreModule } from './modules/channels/core/channels-core.module';
 import { GraphModule } from './modules/channels/facebook/graph.module';
 import { FacebookModule } from './modules/channels/facebook/facebook.module';
+import { TikTokModule } from './modules/channels/tiktok/tiktok.adapter';
 import { ZaloModule } from './modules/channels/zalo/zalo.module';
 import { PagesModule } from './modules/pages/pages.module';
 import { MediaModule } from './modules/media/media.module';
@@ -53,7 +54,7 @@ import { DailyReportModule } from './modules/daily-report/daily-report.module';
     AuthModule, AuditModule, SettingsModule, MediaModule, ChannelsCoreModule, GraphModule,
     // features
     UsersModule, PagesModule, LabelsModule, QuickRepliesModule, PresenceModule, RoutingModule,
-    ConversationsModule, FacebookModule, ZaloModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule,
+    ConversationsModule, FacebookModule, ZaloModule, TikTokModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
