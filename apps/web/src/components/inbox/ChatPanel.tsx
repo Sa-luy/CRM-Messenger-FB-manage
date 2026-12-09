@@ -58,6 +58,10 @@ export default function ChatPanel({ id }: { id: string }) {
   }
   const canWrite = isAdmin(me) || isMine || !conv.assigneeId;
   const age = conv.lastCustomerMessageAt ? Date.now() - new Date(conv.lastCustomerMessageAt).getTime() : 0;
+  // spec: FR-2.14 — Messenger/Instagram DMs only (Zalo, TikTok and comments have no such window); past 7 days Meta refuses
+  // every send, so the composer is closed instead of letting the sale type a message that will fail
+  const windowed = !isComment && (conv.channel === 'MESSENGER' || conv.channel === 'INSTAGRAM') && !!conv.lastCustomerMessageAt;
+  const closedReason = `Đã quá 7 ngày kể từ tin nhắn cuối của khách — Messenger không cho gửi tin. Chờ khách nhắn lại${conv.contact?.phone ? `, hoặc gọi / nhắn Zalo số ${conv.contact.phone}` : ''}.`;
   const lastOutId = [...list].reverse().find((m) => m.direction === 'OUT')?.id;
 
   async function act(path: string, body?: unknown) {
@@ -150,13 +154,15 @@ export default function ChatPanel({ id }: { id: string }) {
         ))}
         <div ref={endRef} />
       </div>
-      {!isComment && conv.channel !== 'ZALO' && age > 24 * 3600_000 && (
+      {windowed && age > 7 * 24 * 3600_000 ? (
+        <div className="banner warn small">{closedReason}</div>
+      ) : windowed && age > 24 * 3600_000 && (
         <div className="banner warn small">Đã quá 24 giờ kể từ tin nhắn cuối của khách — tin gửi đi cần thẻ HUMAN_AGENT (tối đa 7 ngày).</div>
       )}
       <Composer conversationId={id} suggestion={isComment ? null : suggestion}
         placeholder={isComment ? 'Trả lời công khai dưới bình luận mới nhất của khách… (Enter để gửi)'
           : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : conv.channel === 'TIKTOK' ? 'Trả lời qua TikTok… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)' : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
-        disabledReason={canWrite ? undefined : `Cuộc trò chuyện do ${conv.assignee?.name} phụ trách`} />
+        disabledReason={!canWrite ? `Cuộc trò chuyện do ${conv.assignee?.name} phụ trách` : windowed && age > 7 * 24 * 3600_000 ? closedReason : undefined} />
     </section>
   );
 }

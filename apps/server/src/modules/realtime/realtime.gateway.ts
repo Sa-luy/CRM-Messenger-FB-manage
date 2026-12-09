@@ -93,6 +93,12 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.server.to(this.rooms(c, e.previousAssigneeId)).emit('conversation.upsert', serializeConversation(c));
   }
 
+  /** FR-2.18 — erased customers disappear from every open inbox. */
+  @OnEvent(Events.CONVERSATION_ERASED)
+  onErased(e: { conversationIds: string[] }) {
+    this.server.emit('conversation.removed', e);
+  }
+
   @OnEvent(Events.MESSAGE_CREATED, { async: true })
   async onMessage(e: MessageCreatedEvent) {
     const [m, c] = await Promise.all([

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { IsArray, IsBoolean, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/auth.decorators';
@@ -7,6 +7,7 @@ import { RoutingService } from '../routing/routing.service';
 import { ConversationsService, ListQuery } from './conversations.service';
 import { OutboundService, UploadedFile } from './outbound.service';
 import { serializeConversation } from './conversation.serializer';
+import { EraseService } from './erase.service';
 
 class SendDto { @IsOptional() @IsString() text?: string; }
 class StarDto { @IsBoolean() starred: boolean; }
@@ -20,7 +21,11 @@ export class ConversationsController {
     private readonly convs: ConversationsService,
     private readonly outbound: OutboundService,
     private readonly routing: RoutingService,
+    private readonly erase: EraseService,
   ) {}
+
+  /** FR-2.18 — delete everything about this customer (admin only, checked in the service). */
+  @Delete(':id/customer-data') eraseCustomer(@Param('id') id: string, @CurrentUser() u: AuthUser) { return this.erase.eraseCustomer(id, u); }
 
   @Get() list(@CurrentUser() u: AuthUser, @Query() q: ListQuery) { return this.convs.list(u, q); }
   @Get('counts') counts(@CurrentUser() u: AuthUser) { return this.convs.counts(u); }

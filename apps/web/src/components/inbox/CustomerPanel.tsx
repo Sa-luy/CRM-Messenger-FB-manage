@@ -16,6 +16,20 @@ export default function CustomerPanel({ id }: { id: string }) {
   const [editLabels, setEditLabels] = useState(false);
   const [msg, setMsg] = useState('');
 
+  async function eraseCustomer() {
+    const who = conv?.contact?.name ?? 'khách này';
+    if (!confirm(`Xoá VĨNH VIỄN mọi dữ liệu của ${who}: tin nhắn, ảnh/tệp, bình luận, ghi chú, nhãn, khách tiềm năng.
+
+Chỉ làm khi khách yêu cầu xoá dữ liệu. Không khôi phục được. Tiếp tục?`)) return;
+    try {
+      const r = await api<{ conversations: number; messages: number; leadsSent: number }>(`/conversations/${id}/customer-data`, { method: 'DELETE' });
+      alert(`Đã xoá ${r.conversations} hội thoại, ${r.messages} tin nhắn.` + (r.leadsSent ? `
+
+Lưu ý: ${r.leadsSent} khách tiềm năng đã gửi sang CRM / Google Sheet trước đó — hãy xoá thủ công ở bên đó.` : ''));
+      useStore.getState().removeConversations([id]);
+    } catch (e: any) { alert(e.message); }
+  }
+
   useEffect(() => { api(`/conversations/${id}/lead`).then(setData).catch(() => undefined); }, [id, leadVersion[id]]);
   useEffect(() => { api<Note[]>(`/conversations/${id}/notes`).then(setNotes).catch(() => undefined); }, [id]);
 
@@ -123,6 +137,13 @@ export default function CustomerPanel({ id }: { id: string }) {
         {notes.map((n) => <div key={n.id} className="note"><b>{n.authorName}</b> <span className="muted small">{dateTime(n.createdAt)}</span><div>{n.text}</div></div>)}
         <form onSubmit={addNote} className="row gap"><input placeholder="Thêm ghi chú…" value={note} onChange={(e) => setNote(e.target.value)} /><button className="btn">Lưu</button></form>
       </section>
+
+      {/* spec: FR-2.18 — the customer asked us to delete their data (privacy policy §5); admins only, cannot be undone */}
+      {isAdmin(me) && (
+        <section className="side-sec">
+          <button className="btn ghost danger small" onClick={eraseCustomer}>Xoá toàn bộ dữ liệu khách này</button>
+        </section>
+      )}
     </aside>
   );
 }

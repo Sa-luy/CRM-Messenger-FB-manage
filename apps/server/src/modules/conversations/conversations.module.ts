@@ -10,12 +10,13 @@ import { InboundService } from './inbound.service';
 import { OutboundService } from './outbound.service';
 import { ConversationsController } from './conversations.controller';
 import { MessageSyncController, MessageSyncService } from './message-sync.service';
+import { EraseService } from './erase.service';
 import { CommentSyncService, CommentsController, CommentsService } from './comments.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Contact, Conversation, Message, Note, Label, Page]), PagesModule, LabelsModule, RoutingModule],
   controllers: [ConversationsController, MessageSyncController, CommentsController, CommentPostsController],
-  providers: [ConversationsService, InboundService, OutboundService, MessageSyncService, CommentsService, CommentSyncService, CommentPostsService],
+  providers: [ConversationsService, InboundService, OutboundService, MessageSyncService, CommentsService, CommentSyncService, CommentPostsService, EraseService],
   exports: [ConversationsService, InboundService, OutboundService, CommentsService],
 })
 export class ConversationsModule {}

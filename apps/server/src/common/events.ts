@@ -16,6 +16,7 @@ export const Events = {
   CONVERSATION_QUEUED: 'conversation.queued', // FR-1.8 a comment thread or its Messenger chat waits for a sale  { conversationId, assigneeId? = hand it to this sale }
   COMMENT_RECEIVED: 'comment.received', // customer comment stored (FR-1.8)  { conversationId, messageId }
   ZALO_STATUS: 'zalo.status', // FR-9.4 a personal Zalo session went up/down { pageId, name, ownerUserId, connected, note }
+  CONVERSATION_ERASED: 'conversation.erased', // FR-2.18 a customer's data was deleted { conversationIds }
   USER_LOCKED: 'user.locked', // { userId } — account locked by an admin: drop its sockets
 } as const;
 

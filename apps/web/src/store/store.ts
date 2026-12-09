@@ -45,6 +45,8 @@ interface State {
   select(id: string | null): Promise<void>;
   loadMessages(id: string): Promise<void>;
   upsertConversation(c: Conversation): void;
+  /** FR-2.18 — drop erased conversations from the list (and close the open one). */
+  removeConversations(ids: string[]): void;
   upsertMessage(m: Message): void;
   refreshCatalog(): Promise<void>;
 }
@@ -141,6 +143,7 @@ export const useStore = create<State>((set, get) => ({
       clearTimeout(countsTimer);
       countsTimer = setTimeout(() => get().loadCounts(), 400);
     });
+    s.on('conversation.removed', (e: { conversationIds: string[] }) => get().removeConversations(e.conversationIds));
     s.on('message.new', (m: Message) => {
       get().upsertMessage(m);
       bumpComment(m.conversationId, false);
@@ -218,6 +221,15 @@ export const useStore = create<State>((set, get) => ({
   async loadMessages(id) {
     const list = await api<Message[]>(`/conversations/${id}/messages`);
     set({ messages: { ...get().messages, [id]: list } });
+  },
+
+  removeConversations(ids) {
+    const drop = new Set(ids);
+    const messages = { ...get().messages };
+    for (const id of ids) delete messages[id];
+    set({ conversations: get().conversations.filter((x) => !drop.has(x.id)), messages });
+    if (get().selectedId && drop.has(get().selectedId!)) get().select(null);
+    get().loadCounts();
   },
 
   upsertConversation(c) {
