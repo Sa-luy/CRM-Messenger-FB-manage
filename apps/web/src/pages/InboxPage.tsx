@@ -51,7 +51,7 @@ export default function InboxPage() {
           {TABS.map((t) => (
             <button key={t.key} className={tab === t.key ? 'tab active' : 'tab'} onClick={() => setQuery({ tab: t.key })}>
               {t.label}
-              {!!counts?.[t.key] && <b className="badge">{counts[t.key] > 9 ? '9+' : counts[t.key]}</b>}
+              {!!counts?.[t.key] && <sup className="badge sup">{counts[t.key] > 9 ? '9+' : counts[t.key]}</sup>}
             </button>
           ))}
         </div>

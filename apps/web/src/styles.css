@@ -26,6 +26,8 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .icon-btn:hover { background: #f0f2f5; } .icon-btn.big { font-size: 22px; } .icon-btn:disabled { opacity: .4; }
 .icon-btn.sq { border: 1px solid var(--line); width: 38px; height: 36px; color: var(--text); } .icon-btn.on { color: #f59e0b; }
 .badge { background: #e41e3f; color: #fff; border-radius: 10px; padding: 0 6px; font-size: 11px; margin-left: 6px; line-height: 18px; display: inline-block; }
+/* inbox tab counts: a small red bubble raised beside the label, like a notification dot */
+.badge.sup { vertical-align: super; font-size: 10px; font-weight: 700; min-width: 16px; height: 16px; line-height: 16px; padding: 0 4px; border-radius: 8px; text-align: center; margin-left: 2px; box-sizing: border-box; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .tag { border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; font-size: 12px; background: #fff; color: var(--muted); display: inline-flex; align-items: center; gap: 2px; }
 .tag.warn { border-color: #f59e0b; color: #b45309; } .tag.assignee { color: var(--text); } .tag.off { opacity: .45; }
