@@ -38,8 +38,8 @@ export class StatsController {
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const end = new Date();
     const [newToday, open, queued, responded, leadsToday, leadRows, agents] = await Promise.all([
-      this.convs.count({ where: { createdAt: MoreThanOrEqual(start) } }),
-      this.convs.count({ where: { status: 'OPEN' } }),
+      this.convs.count({ where: { createdAt: MoreThanOrEqual(start), channel: Not('TELEGRAM' as const) } }), // FR-9.5
+      this.convs.count({ where: { status: 'OPEN', channel: Not('TELEGRAM' as const) } }), // FR-9.5
       this.convs.count({ where: { status: 'QUEUED' } }),
       this.convs.find({ select: { createdAt: true, firstResponseAt: true }, where: { createdAt: Between(start, end), firstResponseAt: Not(IsNull()) } }),
       this.leads.count({ where: { createdAt: MoreThanOrEqual(start) } }),

@@ -78,7 +78,9 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.events.emit(Events.AGENT_TYPING, { conversationId: conv.id, userId: user.id });
   }
 
-  private rooms(c: Pick<Conversation, 'assigneeId' | 'status' | 'type'> & { contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
+  private rooms(c: Pick<Conversation, 'assigneeId' | 'status' | 'type'> & { channel?: Conversation['channel']; contact?: { lastAssigneeId: string | null } | null }, extra?: string | null) {
+    // FR-9.5 — a sale's own Telegram chat goes to that sale only (not to the admins)
+    if (c.channel === 'TELEGRAM') return [...new Set([c.assigneeId, extra].filter(Boolean).map((id) => `user:${id}`))];
     const r = new Set<string>(['admins']);
     if (c.assigneeId) r.add(`user:${c.assigneeId}`);
     if (c.status === 'QUEUED') r.add('queue');

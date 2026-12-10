@@ -41,6 +41,7 @@ export class OutboundService {
   /** FR-2.14 — Messenger 24h standard window, then HUMAN_AGENT tag up to 7 days. */
   windowOptions(c: Conversation): OutboundOptions {
     if (c.channel === 'ZALO') return {}; // FR-9.4 — a personal Zalo chat has no reply window
+    if (c.channel === 'TELEGRAM') return {}; // FR-9.5 — a personal Telegram account has no reply window
     if (c.channel === 'TIKTOK') return {}; // FR-9.3 — TikTok's own messaging window is checked by TikTok (API pending)
     const last = c.lastCustomerMessageAt ? new Date(c.lastCustomerMessageAt).getTime() : 0;
     const age = Date.now() - last;

@@ -149,7 +149,7 @@ export default function ChatPanel({ id }: { id: string }) {
         {list.length >= 50 && <button className="link center-block" onClick={loadOlder}>Tải tin cũ hơn</button>}
         <div className="sys-msg">{timeShort(conv.createdAt)}</div>
         {list.map((m) => (
-          <MessageBubble key={m.id} m={m} showStatus={m.id === lastOutId}
+          <MessageBubble key={m.id} m={m} showInSender={conv.channel === 'TELEGRAM'} showStatus={m.id === lastOutId}
             commentActions={isComment && m.direction === 'IN' && m.externalId && canWrite ? { onHide: () => commentHide(m), onPrivate: () => commentPrivate(m) } : null}
             onRetry={() => api(`/conversations/${id}/messages/${m.id}/retry`, { method: 'POST' }).catch((e) => setError(e.message))} />
         ))}
@@ -160,9 +160,10 @@ export default function ChatPanel({ id }: { id: string }) {
       ) : windowed && age > 24 * 3600_000 && (
         <div className="banner warn small">Đã quá 24 giờ kể từ tin nhắn cuối của khách — tin gửi đi cần thẻ HUMAN_AGENT (tối đa 7 ngày).</div>
       )}
-      <Composer conversationId={id} suggestion={isComment ? null : suggestion}
+      <Composer conversationId={id} suggestion={isComment || conv.channel === 'TELEGRAM' ? null : suggestion /* FR-9.5 no sales prompts on Telegram */}
         placeholder={isComment ? 'Trả lời công khai dưới bình luận mới nhất của khách… (Enter để gửi)'
-          : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : conv.channel === 'TIKTOK' ? 'Trả lời qua TikTok… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)' : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
+          : conv.channel === 'ZALO' ? `Trả lời qua Zalo “${conv.page?.name ?? ''}”… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)` : conv.channel === 'TIKTOK' ? 'Trả lời qua TikTok… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)'
+          : conv.channel === 'TELEGRAM' ? `Gửi vào nhóm Telegram bằng tài khoản ${conv.page?.name.split(' · ')[0] ?? ''}… (Shift+Enter xuống dòng)` : undefined} negativeWords={conv.negative?.words ?? null} onSuggestionUsed={() => setSuggestion(null)}
         disabledReason={!canWrite ? `Cuộc trò chuyện do ${conv.assignee?.name} phụ trách` : windowed && age > 7 * 24 * 3600_000 ? closedReason : undefined} />
     </section>
   );

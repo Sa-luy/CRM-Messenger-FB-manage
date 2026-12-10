@@ -43,7 +43,8 @@ apps/server/src
 │   ├── channels/
 │   │   ├── core/         ChannelAdapter interface, registry, types    (FR-9.1)
 │   │   ├── facebook/     webhook ctrl, signature, graph client, adapter (FR-1)
-│   │   └── zalo/         Zalo cá nhân: bridge client, adapter, QR login, trạng thái (FR-9.4)
+│   │   ├── zalo/         Zalo cá nhân: bridge client, adapter, QR login, trạng thái (FR-9.4)
+│   │   └── telegram/     Telegram cá nhân: driver GramJS (+ giả), adapter, đăng nhập, chọn nhóm (FR-9.5)
 │   ├── pages/            CRUD fanpage, mã hoá token                   (FR-1.1,1.2,1.7,1.8)
 │   ├── conversations/    Conversation, Message, inbound/outbound svc  (FR-2)
 │   ├── media/            tải/lưu file, phục vụ file                   (FR-2.6,2.7)
@@ -242,7 +243,7 @@ Mapping nằm trong `LeadPushClient.buildPayload()` — đổi schema chỉ sử
 `PORT, PUBLIC_URL, DB_TYPE(sqlite|postgres), DATABASE_URL, SQLITE_PATH, JWT_SECRET, ENCRYPTION_KEY,
 FB_APP_SECRET, FB_VERIFY_TOKEN, FB_GRAPH_VERSION(v21.0), STORAGE_DIR, PRESENCE_GRACE_SECONDS,
 REASSIGN_AFTER_SECONDS, LEAD_API_URL, LEAD_API_AUTH_HEADER, LEAD_API_KEY, LEAD_DEDUP_DAYS,
-ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu), `ZALO_BRIDGE_URL` (FR-9.4, mặc định `http://localhost:3100`; docker `http://zalo:3100`).
+ADMIN_EMAIL, ADMIN_PASSWORD` (seed admin lần đầu), `ZALO_BRIDGE_URL` (FR-9.4, mặc định `http://localhost:3100`; docker `http://zalo:3100`), `TELEGRAM_FAKE=1` (FR-9.5, chỉ kiểm thử: Telegram giả + `/api/dev/telegram-fake/*`).
 Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZALO_SEND_DELAY_MS(2000-5000), ZALO_FAKE`.
 
 ## 9. Triển khai (NFR-6)
@@ -295,3 +296,36 @@ Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZAL
   `POST /api/zalo/accounts/:id/reconnect`, `POST /api/zalo/accounts/:id/owner` (admin), `POST /api/zalo/accounts/:id/replace {newId}` (admin — chuyển contact/hội thoại sang số mới, gộp trùng theo id Zalo của khách), `DELETE /api/zalo/accounts/:id`.
   Giao diện: Quản trị → *Fanpage & Zalo* (mọi số, chọn chia tự động / chỉ giao cho 1 sale); Hồ sơ → *Zalo của tôi*; tab *Zalo* trong hộp thư.
 - Kiểm thử: `apps/zalo-bridge` `npm test` (chuyển đổi tin), `apps/server/scripts/zalo-smoke.mjs` (bridge giả, 38 bước).
+
+## 13. Telegram cá nhân (FR-9.5)
+
+```
+Telegram (MTProto) ⇄ GramJS TelegramClient (1 / tài khoản, trong tiến trình server) ⇄ kênh TELEGRAM ⇄ hộp thư (tab Telegram, chỉ chủ tài khoản)
+```
+- `tg-driver.ts`: interface `TgDriverFactory` (`startLogin(phone)` → `TgLogin.code/password/driver`, `restore(session)`) và `TgDriver`
+  (`me, groups, sendText, sendFile, typing, chatInfo, onMessage, check, session, close(logOut)`). `GramFactory` dùng GramJS
+  (`StringSession`, `auth.SignIn`, `SESSION_PASSWORD_NEEDED` → `account.GetPassword` + `computeCheck` + `auth.CheckPassword`, sự kiện
+  `NewMessage`); API ID/hash đọc từ setting `secret.telegram.api` (mã hoá). `FakeTelegram` (`TELEGRAM_FAKE=1`, mã 11111, số đuôi 9
+  cần mật khẩu "matkhau") + `TelegramFakeController` (`/api/dev/telegram-fake/inject|sent|revoke`) cho `telegram-smoke.mjs`.
+  Chạy trong server (không có bridge riêng như Zalo); interface cho phép tách ra tiến trình riêng sau này.
+- Mỗi tài khoản là 1 `Page` (`channel=TELEGRAM`, `externalId="tgu:<telegram user id>"`, `name="Tên · +84…"`, `accessTokenEnc` =
+  session string mã hoá, `ownerUserId` = nhân viên, `chatIds` = nhóm đã chọn (simple-json), `linkConnected/linkNote`). Contact = 1 nhóm
+  (`externalId` = chat id có dấu, vd `-100…`); `Message.externalId="tgu:<id>:<chat id>:<msg id>"`; `InboundEvent.senderName` = người viết.
+- `TelegramAccountsService`: khôi phục mọi phiên khi khởi động (nền), `@Interval(2 phút)` kiểm tra `getMe` (mất phiên → `linkConnected=false`,
+  thử nối lại trừ khi bị đăng xuất). Tin đến: bỏ nếu chat không nằm trong `chatIds`; tin `out` (tự gửi) chờ 1,5 s rồi bỏ nếu chính hộp thư
+  vừa gửi (`TelegramDrivers.markSent/wasSent`), còn lại thành `echo`; tệp tải bằng GramJS vào storage trước khi vào `InboundService`
+  (`InboundService.ingest` giữ URL `/api/media/…`). `TelegramAdapter` (ChannelAdapter) gửi qua driver đang sống của page.
+- Quyền xem (chỉ chủ): `ConversationsService.canAccess` (TELEGRAM → `assigneeId = user`, kể cả admin), `visibility()` thêm
+  `(channel <> 'TELEGRAM' OR assigneeId = :me)` cho mọi vai trò (list, counts, search); `RealtimeGateway.rooms` gửi sự kiện hội thoại
+  Telegram chỉ tới `user:<chủ>` (không tới `admins`). Giao: `InboundService.getOrCreate` giao luôn cho `ownerUserId`
+  (`OWNED_CHANNELS = ZALO, TELEGRAM`), `RoutingService.keepWithOwner`, `requeueWaiting` bỏ qua Telegram.
+- Tab `telegram` = `channel=TELEGRAM AND type=DM`; tab *all* = `type=DM AND channel<>TELEGRAM`; `/conversations/counts` thêm `telegram`,
+  `all` không gồm Telegram; web: badge menu Hộp thư = `all + telegram`, link tới hội thoại Telegram tự mở tab Telegram.
+- Không phải khách: tin TELEGRAM không bật `awaitingReply/salePending`; `LeadPipelineService.process`, `ScoringService`, `notify/telegram.ts`,
+  báo cáo (`report.ts`, `stats/overview`) bỏ qua kênh TELEGRAM; web ẩn khung lead và gợi ý trả lời.
+- API: `GET /api/telegram/accounts` (của mình), `GET /api/telegram/accounts/all` (admin: chủ, tên, trạng thái, số nhóm — không có tin),
+  `POST /api/telegram/accounts/login {phone}` → `{id, step:'code'}`, `POST …/login/:id/code {code}` → `step: 'password'|'done'`,
+  `POST …/login/:id/password {password}`, `DELETE …/login/:id`, `GET|PUT /api/telegram/accounts/:id/groups` (chủ), `POST …/:id/reconnect`
+  (chủ), `DELETE /api/telegram/accounts/:id` (chủ hoặc Super Admin; `auth.LogOut`), `GET|PUT /api/settings/telegram-app {apiId, apiHash}`
+  (Super Admin). Audit `telegram.*`.
+- Kiểm thử: `apps/server/scripts/telegram-smoke.mjs` với server chạy `TELEGRAM_FAKE=1`.

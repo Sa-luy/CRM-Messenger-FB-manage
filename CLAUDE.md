@@ -51,6 +51,7 @@ node scripts/smoke.mjs http://localhost:3999 ./data/smoke.sqlite
 ```
 - `zalo-smoke.mjs` Zalo cá nhân: also start the bridge with `ZALO_FAKE=1 ZALO_BRIDGE_PORT=3101 ZALO_SERVER_URL=http://localhost:3999/api ZALO_SEND_DELAY_MS=0-0 ZALO_DATA_DIR=./data/zalo-smoke node ../zalo-bridge/src/index.mjs` and the server with `ZALO_BRIDGE_URL=http://localhost:3101`.
 - `smoke.mjs` core inbox/routing; `tiered-smoke`, `spread-smoke`, `score-smoke` routing modules; `qr-smoke` quick replies.
+- `telegram-smoke.mjs` (FR-9.5 Telegram cá nhân) — start the server with `TELEGRAM_FAKE=1` (fake Telegram + `/api/dev/telegram-fake/*`); `--keep` leaves the data for a look in the browser.
 - `comments-smoke.mjs` runs a fake Graph API on :3998 — start the server with `GRAPH_BASE_URL=http://localhost:3998` too (`GraphClient` honours that env var).
 - Seed admin login on a local DB: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`.
 - On Windows, stop the background server from PowerShell, not from inside a Bash command (the kill matches the Bash process itself):

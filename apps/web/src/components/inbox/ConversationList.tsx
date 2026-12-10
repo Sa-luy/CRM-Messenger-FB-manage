@@ -70,6 +70,8 @@ export default function ConversationList() {
               <div className="conv-meta">
                 {/* spec: FR-9.4 — which Zalo number the customer wrote to (company number or the sale's own) */}
                 {c.channel === 'ZALO' && c.page && <span className="tag zl" title={`Số Zalo: ${c.page.name}`}>Z · {c.page.name}</span>}
+                {/* FR-9.5 — which of the user's Telegram accounts the group is on */}
+                {c.channel === 'TELEGRAM' && c.page && <span className="tag tg" title={`Telegram: ${c.page.name}`}>Telegram · {c.page.name.split(' · ')[0]}</span>}
                 {c.type === 'COMMENT' && <span className="tag cmt" title={c.post?.text ?? ''}>{c.post?.isAd ? 'cmt QC' : 'cmt'}</span>}
                 {c.type === 'DM' && c.origin && <span className="tag cmt" title={c.origin.text ?? ''}>từ cmt{c.post?.isAd ? ' QC' : ''}</span>}
                 {c.negative && <span className="tag neg" title={`Từ khoá: ${c.negative.words}`}>⚠️ Tiêu cực</span>}

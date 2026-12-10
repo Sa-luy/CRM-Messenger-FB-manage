@@ -80,6 +80,7 @@ Trạng thái: `[x]` xong · `[ ]` chưa · `[~]` một phần. Mỗi task ghi s
 
 ## Backlog (Phase 2+)
 - [x] B7 Zalo cá nhân qua QR (apps/zalo-bridge + kênh ZALO, giữ hội thoại ở sale chủ số, cảnh báo mất kết nối) — FR-9.4
+- [x] B8 Telegram cá nhân của sale (GramJS, đăng nhập SĐT + mã + 2FA ở Hồ sơ, chọn nhóm nội bộ), tab Telegram riêng không vào Tất cả tin nhắn, chỉ chủ tài khoản xem (kể cả admin không), không tạo lead; Super Admin cài API ID/hash — FR-9.5
 - [ ] B1 Instagram DM adapter — FR-9.1
 - [ ] B2 Bình luận FB/IG (feed webhook, private reply) — FR-9.2
 - [ ] B3 Bot AI tự trả lời / AI lead extractor

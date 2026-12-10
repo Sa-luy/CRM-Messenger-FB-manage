@@ -24,6 +24,7 @@ const BADGE: Record<string, { cls: string; title: string; mark: React.ReactNode 
   INSTAGRAM: { cls: 'ig', title: 'Instagram', mark: '◎' },
   ZALO: { cls: 'zl', title: 'Zalo', mark: 'Z' },
   TIKTOK: { cls: 'tt', title: 'TikTok', mark: '♪' },
+  TELEGRAM: { cls: 'tg', title: 'Telegram', mark: <svg viewBox="0 0 24 24" width="10" height="10"><path d="M21 4L2.5 11.2l5.6 2 2.1 6.6 3.2-3.6 5 3.8z" fill="currentColor" /></svg> }, // FR-9.5
 };
 export const channelBadgeKey = (channel?: string, type?: string) =>
   channel === 'MESSENGER' && type === 'COMMENT' ? 'FB_COMMENT' : channel ?? 'MESSENGER';

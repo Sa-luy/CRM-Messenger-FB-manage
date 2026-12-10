@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Interval } from '@nestjs/schedule';
 import { MoreThanOrEqual, Repository } from 'typeorm';
-import { AgentDailyStat, Message } from '../../database/entities';
+import { AgentDailyStat, Conversation, Message } from '../../database/entities';
 import { Events, MessageCreatedEvent } from '../../common/events';
 import { PresenceService } from '../presence/presence.service';
 import { AgentScore, SCORE_RULES, StatTotals, computeScore, dayKey } from './score.formula';
@@ -47,7 +47,10 @@ export class ScoringService implements OnModuleInit {
       if (!m) return;
       const at = new Date(m.createdAt).getTime();
       if (m.senderType === 'CUSTOMER') {
-        if (!this.waiting.has(m.conversationId)) this.waiting.set(m.conversationId, at);
+        if (this.waiting.has(m.conversationId)) return;
+        // FR-9.5 — Telegram chats are internal, not customers: no reply-speed score
+        const conv = await this.messages.manager.findOne(Conversation, { where: { id: m.conversationId }, select: { id: true, channel: true } });
+        if (conv?.channel !== 'TELEGRAM') this.waiting.set(m.conversationId, at);
       } else if (m.senderType === 'AGENT') {
         const since = this.waiting.get(m.conversationId);
         if (since === undefined) return;

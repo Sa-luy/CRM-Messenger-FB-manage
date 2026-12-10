@@ -50,6 +50,8 @@ export class LeadPipelineService {
   }
 
   async process(conversationId: string, text: string) {
+    // FR-9.5 — Telegram chats have no customers: no lead, nothing pushed to the CRM
+    if ((await this.convs.findOne({ where: { id: conversationId }, select: { id: true, channel: true } }))?.channel === 'TELEGRAM') return;
     const found = await this.extract(text);
     let ex = (await this.extractions.findOneBy({ conversationId })) ?? this.extractions.create({ conversationId });
     let changed = false;

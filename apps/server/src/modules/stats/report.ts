@@ -1,6 +1,9 @@
 import { BadRequestException, Controller, Get, Injectable, Query } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, In, Repository } from 'typeorm';
+import { Between, In, Not, Repository } from 'typeorm';
+
+/** FR-9.5 — Telegram chats are internal (no customers): kept out of the customer numbers. */
+const NOT_TG = Not('TELEGRAM' as const);
 import { AgentDailyStat, AuditLog, Contact, Conversation, Lead, LeadExtraction, Message, User } from '../../database/entities';
 import { Roles } from '../../common/auth.decorators';
 import { PresenceService } from '../presence/presence.service';
@@ -81,13 +84,13 @@ export class ReportService {
     const { start, end, buckets } = periodRange(period);
     const range = Between(new Date(start), new Date(end - 1));
     const [created, closed, newContacts, leads, queued, waiting, agents] = await Promise.all([
-      this.convs.find({ where: { createdAt: range }, relations: { labels: true },
+      this.convs.find({ where: { createdAt: range, channel: NOT_TG }, relations: { labels: true },
         select: { id: true, createdAt: true, status: true, adId: true, assigneeId: true, firstResponseAt: true, labels: { id: true, name: true, color: true } } }),
-      this.convs.find({ where: { closedAt: range }, select: { id: true, closedAt: true, closedById: true } }),
-      this.contacts.count({ where: { createdAt: range } }),
+      this.convs.find({ where: { closedAt: range, channel: NOT_TG }, select: { id: true, closedAt: true, closedById: true } }),
+      this.contacts.count({ where: { createdAt: range, channel: NOT_TG } }),
       this.leads.find({ where: { createdAt: range }, select: { id: true, createdAt: true, ownerId: true, source: true } }),
       this.convs.count({ where: { status: 'QUEUED' } }),
-      this.convs.count({ where: { status: 'OPEN', awaitingReply: true } }),
+      this.convs.count({ where: { status: 'OPEN', awaitingReply: true, channel: NOT_TG } }),
       this.presence.list(),
     ]);
 

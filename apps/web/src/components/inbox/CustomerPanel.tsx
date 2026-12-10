@@ -76,7 +76,7 @@ Lưu ý: ${r.leadsSent} khách tiềm năng đã gửi sang CRM / Google Sheet t
         <Avatar name={conv.contact?.name} url={conv.contact?.avatarUrl} size={56} />
         <div>
           <div className="name">{conv.contact?.name}</div>
-          <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : conv.channel === 'TIKTOK' ? 'TikTok' : 'Messenger'}</div>
+          <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : conv.channel === 'TIKTOK' ? 'TikTok' : conv.channel === 'TELEGRAM' ? 'Telegram' : 'Messenger'}</div>
           <div className="muted small">Bắt đầu: {dateTime(conv.createdAt)}</div>
           <div className="muted small">Phụ trách: {conv.assignee ? <StaffName id={conv.assignee.id} name={conv.assignee.name} size={18} bold /> : <b>Chưa giao</b>}</div>
         </div>
@@ -96,7 +96,8 @@ Lưu ý: ${r.leadsSent} khách tiềm năng đã gửi sang CRM / Google Sheet t
         </div>
       </section>
 
-      <section className="side-sec">
+      {/* FR-9.5 — Telegram chats are not customers: no lead block */}
+      {conv.channel !== 'TELEGRAM' && <section className="side-sec">
         <div className="sec-head"><h4>Khách hàng tiềm năng</h4>{!form && <button className="link" onClick={openForm}>{data.leads.length ? 'Cập nhật' : '+ Thêm thủ công'}</button>}</div>
         <div className="extract">
           <div className={ex?.phone ? 'ok' : 'miss'}>📞 {ex?.phone ?? 'Chưa có SĐT'}</div>
@@ -131,7 +132,7 @@ Lưu ý: ${r.leadsSent} khách tiềm năng đã gửi sang CRM / Google Sheet t
           </form>
         )}
         {msg && <div className="small">{msg}</div>}
-      </section>
+      </section>}
 
       <section className="side-sec">
         <h4>Ghi chú nội bộ</h4>

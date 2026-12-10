@@ -7,7 +7,7 @@ import { DEFAULT_CONTACT_NAME } from '../../database/entities/contact.entity';
 import { Events } from '../../common/events';
 import { preview } from '../../common/text.util';
 import { ChannelRegistry } from '../channels/core/channel.registry';
-import { AdReferral, InboundEvent } from '../channels/core/channel.types';
+import { AdReferral, InboundAttachment, InboundEvent, OWNED_CHANNELS } from '../channels/core/channel.types';
 import { PagesService } from '../pages/pages.service';
 import { MediaService } from '../media/media.service';
 import { SYSTEM_LABELS } from '../labels/labels.module';
@@ -88,17 +88,18 @@ export class InboundService {
     const { contact, conv, isNew } = await this.getOrCreate(page, e.contactExternalId, { at: sentAt(e) });
     // the ad note goes before the customer's first message from that ad (and the ad must be known before routing)
     if (e.referral) await this.applyReferral(page, conv, e.referral);
-    const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
+    const attachments = await Promise.all(e.attachments.map((a) => this.ingest(a)));
     const at = sentAt(e);
     const msg = await this.messages.save(this.messages.create({
-      conversationId: conv.id, externalId: e.mid, direction: 'IN', senderType: 'CUSTOMER', senderName: contact.name,
+      conversationId: conv.id, externalId: e.mid, direction: 'IN', senderType: 'CUSTOMER', senderName: e.senderName ?? contact.name, // FR-9.5 group member
       text: e.text ?? null, attachments: attachments.length ? attachments : null, status: 'RECEIVED',
       ...(e.synced ? { createdAt: at } : {}),
     }));
     await this.convs.update({ id: conv.id }, {
       ...(isLatest(conv, at) ? {
         lastMessageAt: at, lastCustomerMessageAt: at, lastMessagePreview: preview(e.text, attachments),
-        lastMessageFromPage: false, awaitingReply: true, salePending: true,
+        // FR-9.5 — Telegram group chatter is nobody waiting for a sale: no wait alerts, no requeue
+        lastMessageFromPage: false, awaitingReply: page.channel !== 'TELEGRAM', salePending: page.channel !== 'TELEGRAM',
       } : {}),
       unreadCount: conv.unreadCount + 1,
       ...this.negative(e.text, at, conv),
@@ -106,6 +107,12 @@ export class InboundService {
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: msg.id });
     this.events.emit(Events.CONVERSATION_UPDATED, { conversationId: conv.id });
     await this.events.emitAsync(Events.MESSAGE_RECEIVED, { conversationId: conv.id, messageId: msg.id, isNewConversation: isNew });
+  }
+
+  /** Remote file → our storage; a file the channel already stored (FR-9.5 Telegram) is kept as is. */
+  private ingest(a: InboundAttachment) {
+    if (a.url.startsWith('/api/media/')) return Promise.resolve({ type: a.type, url: a.url, name: a.name, mime: a.mime, size: a.size });
+    return this.media.ingestRemote(a.url, a.type, a.name);
   }
 
   /** Message sent by the page from elsewhere (Meta inbox, phone) or our own echo. */
@@ -121,11 +128,11 @@ export class InboundService {
     const at = sentAt(e);
     // only the page wrote (greeting, Meta AI, Business Suite): nobody is waiting — no queue, no routing until the customer writes
     const { conv } = await this.getOrCreate(page, e.contactExternalId, { at, fromPage: true });
-    const attachments = await Promise.all(e.attachments.map((a) => this.media.ingestRemote(a.url, a.type, a.name)));
+    const attachments = await Promise.all(e.attachments.map((a) => this.ingest(a)));
     if (e.appId) this.log.log(`echo from app ${e.appId} on ${page.name}`);
     const msg = await this.messages.save(this.messages.create({
       conversationId: conv.id, externalId: e.mid, direction: 'OUT', senderType: 'AGENT',
-      senderName: page.channel === 'ZALO' ? `${page.name} (điện thoại)` : `${page.name} (${echoSource(e.appId)})`, // FR-9.4
+      senderName: OWNED_CHANNELS.includes(page.channel) ? `${page.name.split(' · ')[0]} (điện thoại)` : `${page.name} (${echoSource(e.appId)})`, // FR-9.4, FR-9.5
       text: e.text ?? null, attachments: attachments.length ? attachments : null, status: 'SENT',
       ...(e.synced ? { createdAt: at } : {}),
     }));
@@ -275,7 +282,7 @@ export class InboundService {
         const token = await this.pages.token(page.id);
         const p = await this.registry.get(page.channel).getProfile({ pageExternalId: page.externalId, pageToken: token, contactExternalId });
         if (p.name) contact.name = p.name;
-        if (p.avatarUrl) contact.avatarUrl = (await this.media.ingestRemote(p.avatarUrl, 'image', 'avatar.jpg')).url;
+        if (p.avatarUrl) contact.avatarUrl = (await this.ingest({ url: p.avatarUrl, type: 'image', name: 'avatar.jpg' })).url;
       } catch (err) {
         this.log.warn(`profile lookup failed for ${contactExternalId}: ${err.message}`);
       }
@@ -295,8 +302,8 @@ export class InboundService {
       conv = await this.convs.save(this.convs.create({
         pageId: page.id, contactId: contact.id, channel: page.channel, type: 'DM',
         ...(o.fromPage ? { status: 'DONE' as const, queuedAt: null } : { status: 'QUEUED' as const, queuedAt: new Date() }),
-        // FR-9.4 — a chat on a sale's personal Zalo is theirs from the start (never queued, never routed)
-        ...(page.channel === 'ZALO' && page.ownerUserId ? { assigneeId: page.ownerUserId, ...(o.fromPage ? {} : { status: 'OPEN' as const, queuedAt: null }) } : {}),
+        // FR-9.4 / FR-9.5 — a chat on a sale's personal Zalo / Telegram account is theirs from the start (never queued, never routed)
+        ...(OWNED_CHANNELS.includes(page.channel) && page.ownerUserId ? { assigneeId: page.ownerUserId, ...(o.fromPage ? {} : { status: 'OPEN' as const, queuedAt: null }) } : {}),
         lastMessageAt: o.at ?? new Date(),
       }));
       await this.conversations.addLabelByName(conv.id, SYSTEM_LABELS.INTAKE);

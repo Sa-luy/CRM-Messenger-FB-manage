@@ -15,6 +15,7 @@ import { AgentLoad, PresenceService } from '../presence/presence.service';
 import { STRATEGIES } from './strategies/routing.strategy';
 import { Batch, batchReport, inWorkHours, levelBatch, newBatch, pickTiered, recordBatch } from './strategies/tiered';
 import { ScoringService } from '../scoring/scoring.service';
+import { OWNED_CHANNELS } from '../channels/core/channel.types';
 
 const BATCH_KEYS = { tiered: 'routing.batchState', spread: 'routing.spreadState' } as const;
 const vnDay = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -61,7 +62,7 @@ export class RoutingService {
 
   @OnEvent(Events.MESSAGE_RECEIVED, { async: true, promisify: true })
   async onMessage(e: Pick<MessageReceivedEvent, 'conversationId'>) {
-    if (await this.keepWithZaloOwner(e.conversationId)) return; // FR-9.4
+    if (await this.keepWithOwner(e.conversationId)) return; // FR-9.4, FR-9.5
     if (!this.settings.get('routing.autoAssign')) return;
     await this.mutex.runExclusive(async () => {
       const conv = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true } });
@@ -74,10 +75,12 @@ export class RoutingService {
   /**
    * FR-9.4 — a chat on a Zalo number pinned to one sale always stays with that sale: reopened and given back to
    * them, never queued or handed to someone else. Returns false otherwise (a shared Zalo number is routed normally).
+   * FR-9.5 — the same for a sale's personal Telegram account (always has an owner).
    */
-  private async keepWithZaloOwner(conversationId: string): Promise<boolean> {
+  private async keepWithOwner(conversationId: string): Promise<boolean> {
     const conv = await this.convs.findOne({ where: { id: conversationId }, relations: { page: true } });
-    if (!conv || conv.channel !== 'ZALO' || !conv.page?.ownerUserId) return false;
+    if (!conv || !OWNED_CHANNELS.includes(conv.channel)) return false;
+    if (!conv.page?.ownerUserId) return false;
     if (conv.status === 'SPAM') return true;
     const owner = conv.page.ownerUserId;
     if (conv.assigneeId === owner && conv.status === 'OPEN') return true;
@@ -266,11 +269,11 @@ export class RoutingService {
   private async requeueWaiting(userId: string) {
     const user = await this.users.findOneBy({ id: userId });
     if (this.tiered() ? !user || this.presence.effective(user) !== 'OFFLINE' : await this.presence.isAvailable(userId)) return;
-    // FR-9.4 — chats of a Zalo number pinned to a sale stay with that sale even while they are offline
+    // FR-9.4 / FR-9.5 — chats of a Zalo number / Telegram account pinned to a sale stay with that sale even while they are offline
     const waiting = (await this.convs.find({ where: [
       { assigneeId: userId, status: 'OPEN', awaitingReply: true },
       { assigneeId: userId, status: 'OPEN', salePending: true },
-    ], relations: { page: true } })).filter((c) => !(c.channel === 'ZALO' && c.page?.ownerUserId));
+    ], relations: { page: true } })).filter((c) => c.channel !== 'TELEGRAM' && !(OWNED_CHANNELS.includes(c.channel) && c.page?.ownerUserId));
     for (const c of waiting) {
       await this.convs.update({ id: c.id }, { status: 'QUEUED', assigneeId: null, queuedAt: new Date() });
       await addSystemMessage(this.messages, this.events, c.id, `${user?.name ?? 'Nhân viên'} không trực tuyến — trả về hàng đợi`);
@@ -290,6 +293,7 @@ export class RoutingService {
       if (!conv) throw new NotFoundException();
       // spec: FR-4.6 — only admins (Admin / Super Admin) hand conversations over; sales cannot transfer
       if (!isAdmin(actor)) throw new ForbiddenException('Chỉ admin được chuyển khách cho nhân viên khác');
+      if (conv.channel === 'TELEGRAM') throw new ForbiddenException('Hội thoại Telegram thuộc chủ tài khoản, không chuyển được'); // FR-9.5
       await this.applyAssignment(conv, toUserId, actor);
     });
   }
@@ -300,6 +304,7 @@ export class RoutingService {
       if (!conv) throw new NotFoundException();
       // spec: FR-4.6 — sales never take customers themselves; only routing (or an admin) assigns
       if (!isAdmin(actor)) throw new ForbiddenException('Nhân viên không tự nhận khách — chờ hệ thống chia');
+      if (conv.channel === 'TELEGRAM' && conv.assigneeId !== actor.id) throw new ForbiddenException(); // FR-9.5
       await this.applyAssignment(conv, actor.id, actor);
     });
   }

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { Page } from '../../database/entities';
 import { decrypt, encrypt } from '../../common/crypto.util';
 import { GraphClient } from '../channels/facebook/graph.client';
@@ -25,7 +25,8 @@ export class PagesService {
   }
 
   list() {
-    return this.repo.find({ where: { channel: Not('ZALO') }, order: { createdAt: 'ASC' } }); // FR-9.4 Zalo accounts: own section
+    // FR-9.4 Zalo accounts, FR-9.5 Telegram accounts: own sections
+    return this.repo.find({ where: { channel: Not(In(['ZALO', 'TELEGRAM'])) }, order: { createdAt: 'ASC' } });
   }
 
   findByExternalId(externalId: string) {
@@ -73,6 +74,9 @@ export class PagesService {
     await this.audit.log(actorId, 'page.disconnect', 'page', id);
     return { ok: true };
   }
+
+  /** Drop a cached token (FR-9.5: a Telegram account linked again with a new session). */
+  forgetToken(pageId: string) { this.tokenCache.delete(pageId); }
 
   async token(pageId: string): Promise<string> {
     const cached = this.tokenCache.get(pageId);

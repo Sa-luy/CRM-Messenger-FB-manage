@@ -1,7 +1,11 @@
 // spec: FR-9.1 — channel-agnostic inbound/outbound contracts
 import { ChannelType } from '../../../database/entities';
 
-export interface InboundAttachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; name?: string }
+/** `url` is fetched into our storage, unless it already is one of ours (`/api/media/…`, FR-9.5 Telegram files). */
+/** FR-9.4 / FR-9.5 — channels whose page can belong to one sale (personal Zalo, personal Telegram). */
+export const OWNED_CHANNELS: ChannelType[] = ['ZALO', 'TELEGRAM'];
+
+export interface InboundAttachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; name?: string; mime?: string; size?: number }
 
 export type InboundEvent =
   | {
@@ -17,6 +21,8 @@ export type InboundEvent =
       metadata?: string;
       /** Echoes: the app that sent it (Meta Business Suite, Meta AI, another tool…). */
       appId?: string;
+      /** FR-9.5 — who wrote it when the chat is a group (Telegram); default: the contact's name. */
+      senderName?: string;
       /** Fetched by the periodic sync instead of a webhook — `timestamp` is the real send time. */
       synced?: boolean;
       timestamp: number;

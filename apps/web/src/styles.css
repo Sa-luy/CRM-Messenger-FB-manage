@@ -91,6 +91,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .avatar-badge.fb { background: #1877f2; font-family: Arial, sans-serif; font-size: 12px; }
 .avatar-badge.ig { background: linear-gradient(45deg, #f58529, #dd2a7b 50%, #8134af); }
 .avatar-badge.zl { background: #0068ff; font-family: Arial, sans-serif; }
+.avatar-badge.tg { background: #229ed9; }
 .avatar-badge.tt { background: #000; }
 
 .empty-chat { flex: 1; display: grid; place-items: center; }
@@ -457,6 +458,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .cmt-actions .tag { font-size: 11px; }
 .bubble.dim { opacity: .55; }
 .tag.cmt { border-color: #7c3aed; color: #7c3aed; }
+.tag.tg { border-color: #229ed9; color: #229ed9; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
 .tag.zl { border-color: #0068ff; color: #0068ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
 .tag.tt { border-color: var(--text); color: var(--text); margin-left: 6px; }
 .icon-btn.sq.unread-on { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
@@ -511,6 +513,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .zalo-qr { display: flex; gap: 16px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .zalo-qr img { width: 220px; height: 220px; image-rendering: pixelated; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 .panel > .zalo-accounts { margin-top: 24px; }
+.tg-groups { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 8px; }
 .cmt-assign { font-size: 12px; padding: 1px 4px; max-width: 180px; }
 
 /* inbox slide-out menu (FR-6.5) — same sidebar as admin pages, as a drawer on every screen size */

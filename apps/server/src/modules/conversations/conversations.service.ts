@@ -15,7 +15,7 @@ const VN_ACCENTED = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽ
 const VN_PLAIN = [...VN_ACCENTED].map((ch) => fold(ch)).join('');
 
 export interface ListQuery {
-  tab?: 'all' | 'messenger' | 'instagram' | 'tiktok' | 'zalo' | 'fb_comments' | 'ig_comments' | 'tt_comments';
+  tab?: 'all' | 'messenger' | 'instagram' | 'tiktok' | 'zalo' | 'fb_comments' | 'ig_comments' | 'tt_comments' | 'telegram';
   filter?: 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'open' | 'done' | 'archived' | 'spam';
   labelId?: string;
   assigneeId?: string;
@@ -42,6 +42,7 @@ export class ConversationsService {
   ) {}
 
   canAccess(c: Conversation, u: AuthUser) {
+    if (c.channel === 'TELEGRAM') return c.assigneeId === u.id; // FR-9.5 a sale's own Telegram: only them, admins included
     if (isAdmin(u)) return true;
     if (c.assigneeId === u.id) return true;
     if (c.status === 'QUEUED' && this.settings.get('routing.agentCanSeeQueue')) return true;
@@ -68,6 +69,8 @@ export class ConversationsService {
   }
 
   private visibility(qb: ReturnType<Repository<Conversation>['createQueryBuilder']>, u: AuthUser) {
+    // FR-9.5 — Telegram chats belong to the sale whose account it is: nobody else lists them, admins included
+    qb.andWhere("(c.channel <> 'TELEGRAM' OR c.assigneeId = :tgOwner)", { tgOwner: u.id });
     if (isAdmin(u)) return;
     qb.andWhere(new Brackets((w) => {
       w.where('c.assigneeId = :me', { me: u.id })
@@ -79,11 +82,12 @@ export class ConversationsService {
   private tab(qb: ReturnType<Repository<Conversation>['createQueryBuilder']>, tab?: ListQuery['tab']) {
     const map: Record<string, [string, string]> = {
       messenger: ['MESSENGER', 'DM'], instagram: ['INSTAGRAM', 'DM'], fb_comments: ['MESSENGER', 'COMMENT'], ig_comments: ['INSTAGRAM', 'COMMENT'],
-      tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'], zalo: ['ZALO', 'DM'],
+      tiktok: ['TIKTOK', 'DM'], tt_comments: ['TIKTOK', 'COMMENT'], zalo: ['ZALO', 'DM'], telegram: ['TELEGRAM', 'DM'],
     };
     const t = tab && map[tab];
     if (t) qb.andWhere('c.channel = :ch AND c.type = :ty', { ch: t[0], ty: t[1] });
-    else qb.andWhere("c.type = 'DM'"); // FR-2.2 "Tất cả tin nhắn" = private chats only; comments live in their own tabs
+    // FR-2.2 "Tất cả tin nhắn" = customers' private chats only: comments live in their own tabs, Telegram (FR-9.5, no customers) in its own
+    else qb.andWhere("c.type = 'DM' AND c.channel <> 'TELEGRAM'");
   }
 
   async list(u: AuthUser, q: ListQuery) {
@@ -153,10 +157,10 @@ export class ConversationsService {
     const get = (ch: string, ty: string) => rows.filter((r) => r.channel === ch && r.type === ty).reduce((s, r) => s + Number(r.n), 0);
     const queue = isAdmin(u) ? await this.convs.count({ where: { status: 'QUEUED' } }) : 0; // FR-2.2 the queue size is for admins only
     return {
-      all: rows.filter((r) => r.type === 'DM').reduce((s, r) => s + Number(r.n), 0), // FR-2.2 "Tất cả tin nhắn": private chats only
+      all: rows.filter((r) => r.type === 'DM' && r.channel !== 'TELEGRAM').reduce((s, r) => s + Number(r.n), 0), // FR-2.2, FR-9.5 customers' chats only
       messenger: get('MESSENGER', 'DM'), instagram: get('INSTAGRAM', 'DM'),
       fb_comments: get('MESSENGER', 'COMMENT'), ig_comments: get('INSTAGRAM', 'COMMENT'),
-      tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'), zalo: get('ZALO', 'DM'),
+      tiktok: get('TIKTOK', 'DM'), tt_comments: get('TIKTOK', 'COMMENT'), zalo: get('ZALO', 'DM'), telegram: get('TELEGRAM', 'DM'),
       queue,
     };
   }
@@ -214,7 +218,7 @@ export class ConversationsService {
     await this.convs.update({ id }, {
       status, awaitingReply: false, salePending: false, unreadCount: 0,
       ...(status === 'DONE' ? { closedAt: new Date(), closedById: c.assigneeId ?? u.id } : {}),
-      ...(status === 'SPAM' ? { assigneeId: null } : {}),
+      ...(status === 'SPAM' && c.channel !== 'TELEGRAM' ? { assigneeId: null } : {}), // FR-9.5 a Telegram group stays its owner's
     });
     this.changed(id, status === 'SPAM' ? c.assigneeId : undefined);
     this.events.emit(Events.CONVERSATION_CLOSED, { conversationId: id, assigneeId: c.assigneeId });

@@ -14,8 +14,10 @@ export function AttachmentView({ a }: { a: Attachment }) {
 
 const STATUS_TEXT: Record<string, string> = { PENDING: 'Đang gửi…', SENT: 'Đã gửi', DELIVERED: 'Đã nhận', READ: 'Đã xem', FAILED: 'Gửi lỗi' };
 
-export default function MessageBubble({ m, onRetry, showStatus, commentActions }: {
+export default function MessageBubble({ m, onRetry, showStatus, commentActions, showInSender }: {
   m: Message; onRetry: () => void; showStatus: boolean;
+  /** FR-9.5 — a Telegram group: who wrote each incoming message */
+  showInSender?: boolean;
   /** FR-1.8 — under a customer's comment: hide / show, private message */
   commentActions?: { onHide: () => void; onPrivate: () => void } | null;
 }) {
@@ -24,7 +26,7 @@ export default function MessageBubble({ m, onRetry, showStatus, commentActions }
   return (
     <div className={`msg ${out ? 'out' : 'in'}`}>
       <div className="msg-col" title={`${m.senderName ?? ''} · ${dateTime(m.createdAt)}`}>
-        {out && m.senderName && <div className="msg-sender">{m.senderName}</div>}
+        {(out || showInSender) && m.senderName && <div className="msg-sender">{m.senderName}</div>}
         {m.attachments?.map((a, i) => <div key={i} className="att"><AttachmentView a={a} /></div>)}
         {m.text && <div className={`bubble ${m.hidden || m.deleted ? 'dim' : ''}`}>{m.text}</div>}
         {(commentActions || m.hidden || m.deleted || m.privateReplied) && (

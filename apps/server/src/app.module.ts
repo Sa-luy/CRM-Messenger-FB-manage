@@ -18,6 +18,7 @@ import { GraphModule } from './modules/channels/facebook/graph.module';
 import { FacebookModule } from './modules/channels/facebook/facebook.module';
 import { TikTokModule } from './modules/channels/tiktok/tiktok.adapter';
 import { ZaloModule } from './modules/channels/zalo/zalo.module';
+import { TelegramChannelModule } from './modules/channels/telegram/telegram.module';
 import { PagesModule } from './modules/pages/pages.module';
 import { MediaModule } from './modules/media/media.module';
 import { LabelsModule } from './modules/labels/labels.module';
@@ -55,7 +56,7 @@ import { StaffChatModule } from './modules/staff-chat/staff-chat.module';
     AuthModule, AuditModule, SettingsModule, MediaModule, ChannelsCoreModule, GraphModule,
     // features
     UsersModule, PagesModule, LabelsModule, QuickRepliesModule, PresenceModule, RoutingModule,
-    ConversationsModule, FacebookModule, ZaloModule, TikTokModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule, StaffChatModule,
+    ConversationsModule, FacebookModule, ZaloModule, TelegramChannelModule, TikTokModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule, StaffChatModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

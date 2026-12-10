@@ -5,7 +5,7 @@ import { useStore } from '../../store/store';
 import { STATUS_COLOR, STATUS_LABEL } from '../../util';
 import { Icon } from './Icon';
 import { AlertBell } from '../AlertCenter';
-import { type AgentStatus, type User, isAdmin, isSuper, ROLE_LABEL } from '../../types';
+import { type AgentStatus, type User, inboxBadge, isAdmin, isSuper, ROLE_LABEL } from '../../types';
 import { type Prefs, usePrefs } from '../../prefs/prefs';
 
 /** spec: FR-6.5 — left-sidebar layout for admin pages (the inbox keeps its own layout). */
@@ -69,7 +69,7 @@ export function SideNav({ onClose }: { onClose: () => void }) {
           {items.map((i) => (
             <NavLink key={i.to} to={i.to} onClick={onClose}>
               <Icon name={i.icon} /> <span>{i.label}</span>
-              {i.to === '/inbox' && !!counts?.all && <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b>}
+              {i.to === '/inbox' && !!inboxBadge(counts) && <b className="badge">{inboxBadge(counts) > 9 ? '9+' : inboxBadge(counts)}</b>}
               {i.to === '/team-chat' && !!staffUnread && <b className="badge">{staffUnread > 9 ? '9+' : staffUnread}</b>}
             </NavLink>
           ))}

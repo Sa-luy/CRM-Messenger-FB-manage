@@ -72,7 +72,7 @@ export class TelegramService implements OnModuleInit {
     try {
       let conv = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true, page: true } });
       if (conv && !conv.assigneeId) { await sleep(2000); conv = await this.convs.findOne({ where: { id: e.conversationId }, relations: { contact: true, page: true } }); }
-      if (!conv?.assigneeId) return;
+      if (!conv?.assigneeId || conv.channel === 'TELEGRAM') return; // FR-9.5 the inbox's own Telegram chats: no alert
       const user = await this.users.findOneBy({ id: conv.assigneeId });
       if (!user?.telegramEnabled || !user.telegramChatId) return;
       const msg = await this.messages.findOneBy({ id: e.messageId });

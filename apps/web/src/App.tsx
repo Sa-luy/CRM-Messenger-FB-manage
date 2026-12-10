@@ -20,7 +20,7 @@ import { usePrefs } from './prefs/prefs';
 import AdminShell, { SideNav } from './components/layout/AdminShell';
 import { Icon } from './components/layout/Icon';
 import { AlertBell, AlertToasts } from './components/AlertCenter';
-import { type AgentStatus, isAdmin, isSuper } from './types';
+import { type AgentStatus, inboxBadge, isAdmin, isSuper } from './types';
 
 function Shell({ children }: { children: React.ReactNode }) {
   const { me, myStatus, setStatus, logout, counts, selectedId, staffUnread } = useStore();
@@ -41,7 +41,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <span>Trả lời tin nhắn, chia việc tự động và ghi nhận khách hàng tiềm năng.</span>
         </div>
         <nav className="nav">
-          <NavLink to="/inbox">Hộp thư{counts?.all ? <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b> : null}</NavLink>
+          <NavLink to="/inbox">Hộp thư{inboxBadge(counts) ? <b className="badge">{inboxBadge(counts) > 9 ? '9+' : inboxBadge(counts)}</b> : null}</NavLink>
           <NavLink to="/team-chat">Chat nội bộ{staffUnread ? <b className="badge">{staffUnread > 9 ? '9+' : staffUnread}</b> : null}</NavLink>
           <NavLink to="/leads">Khách tiềm năng</NavLink>
           {isAdmin(me) && <NavLink to="/dashboard">Tổng quan</NavLink>}

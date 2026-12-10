@@ -6,6 +6,7 @@ import { type Label, type Page, type PresenceRow, type User, type Role, isSuper 
 import { STATUS_COLOR } from '../util';
 import ZaloAccounts from '../components/ZaloAccounts';
 import TikTokAccounts from '../components/TikTokAccounts';
+import { TelegramAdmin } from '../components/TelegramAccounts';
 
 type Score = { userId: string; score: number; onlineHours: number; avgReplySeconds: number | null; replies: number; source?: 'rating' | 'legacy'; ratingTotal?: number; grade?: string };
 const fmtSecs = (n: number) => (n < 60 ? `${n}s` : `${Math.round(n / 60)}p`);
@@ -282,6 +283,7 @@ function FacebookConnect({ onDone }: { onDone: () => void }) {
 }
 
 function Pages() {
+  const me = useStore((s) => s.me);
   const [pages, setPages] = useState<Page[]>([]);
   const [f, setF] = useState({ pageId: '', accessToken: '' });
   const [msg, setMsg] = useState('');
@@ -323,6 +325,7 @@ function Pages() {
       </table>
       <TikTokAccounts onDone={load} />
       <ZaloAccounts />
+      <TelegramAdmin superAdmin={isSuper(me)} />{/* FR-9.5 — API ID/hash: Super Admin only (FR-6.12); admins see who linked, never the chats */}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import ZaloAccounts from '../components/ZaloAccounts';
+import { MyTelegram } from '../components/TelegramAccounts';
 import { ROLE_LABEL, type Role } from '../types';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar } from '../util';
@@ -168,6 +169,7 @@ export default function ProfilePage() {
 
 
       <div className="card profile-card"><ZaloAccounts mine /></div>
+      <div className="card profile-card"><MyTelegram /></div>{/* FR-9.5 */}
       <form className="card profile-card" onSubmit={changePw}>
         <h4>Đổi mật khẩu</h4>
         <label>Mật khẩu hiện tại
