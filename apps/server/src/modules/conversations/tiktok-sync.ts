@@ -5,7 +5,6 @@ import { In, MoreThan, Repository } from 'typeorm';
 import { Conversation, Message, Page } from '../../database/entities';
 import { CommentEvent } from '../channels/core/channel.types';
 import { TikTokApi, TikTokComment, TikTokVideo } from '../channels/tiktok/tiktok.api';
-import { SettingsService } from '../settings/settings.service';
 import { CommentsService } from './comments.service';
 
 /** FR-9.3 — one TikTok comment (or reply) as a channel-agnostic comment event. The account's own comments use the page id. */
@@ -44,12 +43,13 @@ export class TikTokCommentSync {
     @InjectRepository(Message) private readonly messages: Repository<Message>,
     private readonly api: TikTokApi,
     private readonly comments: CommentsService,
-    private readonly settings: SettingsService,
   ) {}
 
   @Interval(120_000)
   async tick() {
-    if (this.running || process.env.NODE_ENV === 'test' || process.env.MESSAGE_SYNC === 'off' || !this.settings.get('comments').enabled) return;
+    // TikTok has no comment webhook here: this pass is the only way comments come in, so it runs whatever the
+    // "Bình luận" automation switch says (that switch only governs automatic replies / hiding, checked in CommentsService)
+    if (this.running || process.env.NODE_ENV === 'test' || process.env.MESSAGE_SYNC === 'off') return;
     this.running = true;
     try {
       for (const p of await this.pagesRepo.findBy({ isActive: true, channel: 'TIKTOK' })) {
@@ -64,8 +64,10 @@ export class TikTokCommentSync {
 
   async syncPage(page: Page) {
     const started = Date.now();
-    // first pass after a (re)start: the last 24 hours; automatic replies still only touch fresh comments (comments.maxAgeMinutes)
-    const since = (this.since.get(page.id) ?? started - 24 * 3600_000) - 5 * 60_000;
+    // first pass after a (re)start: the last 24 hours — or the last 7 days for a newly connected account, so its recent
+    // comments show up; automatic replies still only touch fresh comments (comments.maxAgeMinutes)
+    const newAccount = !(await this.convs.existsBy({ pageId: page.id }));
+    const since = (this.since.get(page.id) ?? started - (newAccount ? 7 * 24 : 24) * 3600_000) - 5 * 60_000;
     const videos = new Map<string, TikTokVideo | undefined>();
     for (const v of await this.api.videos(page, 10)) videos.set(v.item_id, v);
     const threeDays = new Date(started - 3 * 24 * 3600_000);
