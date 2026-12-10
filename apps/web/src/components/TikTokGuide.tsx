@@ -70,8 +70,8 @@ export default function TikTokGuide({ redirectUri }: { redirectUri: string }) {
       <h5>Phần F — Cài đặt tin nhắn trên tài khoản TikTok</h5>
       <ol>
         <li>App TikTok → <b>Hồ sơ</b> → <b>☰</b> → <b>Cài đặt và quyền riêng tư</b> → <b>Quyền riêng tư</b> (Privacy) → <b>Tin nhắn trực tiếp</b> (Direct messages) → <b>Cài đặt quyền</b> (dòng đầu tiên).</li>
-        <li><b>Kết nối tiềm năng</b> (Potential connections) → <b>Yêu cầu</b> (Requests).</li>
-        <li><b>Những người khác trên TikTok</b> (Others on TikTok) → <b>Yêu cầu</b> (Requests). Có lựa chọn "Hộp thư (Inbox)" thì vẫn chọn <b>Requests</b> — đây là điều kiện TikTok ghi cho Comment-to-Message.</li>
+        <li><b>Kết nối tiềm năng</b> (Potential connections) và <b>Những người khác trên TikTok</b> (Others on TikTok): chọn <b>Yêu cầu</b> (Requests), hoặc <b>Hộp thư</b> (Inbox) nếu đó là lựa chọn duy nhất được bật — tài khoản doanh nghiệp đã xác minh thường bị khoá "Yêu cầu" và để sẵn "Hộp thư", như vậy là được (Bảo Duy Group - Solar Energy đang là "Hộp thư", 10/12/2026).</li>
+        <li>Tuyệt đối <b>không</b> chọn <b>Không nhận</b> (Don't receive) — khi đó khách lạ không nhắn được và không dùng được nhắn riêng từ bình luận.</li>
       </ol>
 
       <h5>Phần G — Sau khi TikTok duyệt quyền tin nhắn</h5>
