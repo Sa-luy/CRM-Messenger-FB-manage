@@ -3,16 +3,11 @@ import { ChannelRegistry } from '../core/channel.registry';
 import { ChannelAdapter, ContactProfile, InboundEvent } from '../core/channel.types';
 
 /**
- * spec: FR-9.3 — TikTok channel. The TikTok API for Business app is waiting for approval: until the real API calls are
- * written, every send refuses with a clear message. The inbox tabs and comment views already handle TIKTOK pages.
+ * spec: FR-9.3 — TikTok channel. Comments go through TikTokApi (tiktok.api.ts) and the comment sync; TikTok direct
+ * messages need a separate TikTok data-security review, so a DM send refuses with a clear message.
  */
 export function tiktokUnavailable(): never {
-  throw new ServiceUnavailableException('TikTok chưa được kết nối API (đang chờ TikTok duyệt ứng dụng)');
-}
-
-/** FR-9.3 — public reply / hide on a TikTok comment (TikTok API not connected yet). */
-export async function tiktokCommentCall(_action: 'reply' | 'hide'): Promise<{ id: string }> {
-  return tiktokUnavailable();
+  throw new ServiceUnavailableException('Tin nhắn riêng TikTok chưa được TikTok cấp quyền — hiện chỉ trả lời được bình luận');
 }
 
 @Injectable()

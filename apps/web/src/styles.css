@@ -454,6 +454,7 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .bubble.dim { opacity: .55; }
 .tag.cmt { border-color: #7c3aed; color: #7c3aed; }
 .tag.zl { border-color: #0068ff; color: #0068ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.tag.tt { border-color: #111; color: #111; margin-left: 6px; }
 .icon-btn.sq.unread-on { background: #dbeafe; border-color: #93c5fd; color: #1d4ed8; }
 
 /* FR-1.1 — Facebook did not grant every permission we asked for */

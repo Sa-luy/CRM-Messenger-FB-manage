@@ -4,6 +4,7 @@ import { useStore } from '../store/store';
 import { type Label, type Page, type PresenceRow, type User, type Role, isSuper } from '../types';
 import { STATUS_COLOR } from '../util';
 import ZaloAccounts from '../components/ZaloAccounts';
+import TikTokAccounts from '../components/TikTokAccounts';
 
 type Score = { userId: string; score: number; onlineHours: number; avgReplySeconds: number | null; replies: number; source?: 'rating' | 'legacy'; ratingTotal?: number; grade?: string };
 const fmtSecs = (n: number) => (n < 60 ? `${n}s` : `${Math.round(n / 60)}p`);
@@ -307,18 +308,19 @@ function Pages() {
       </form>
       {msg && <div className="small pad">{msg}</div>}
       <table className="table">
-        <thead><tr><th>Fanpage</th><th>Page ID</th><th>Trạng thái</th><th></th></tr></thead>
+        <thead><tr><th>Fanpage / tài khoản</th><th>ID</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>{pages.map((p) => (
           <tr key={p.id}>
-            <td className="row gap">{p.pictureUrl && <img src={p.pictureUrl} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}</td>
-            <td>{p.externalId}</td><td>{p.isActive ? 'Đang kết nối' : 'Đã ngắt'}</td>
+            <td className="row gap">{p.pictureUrl && <img src={p.pictureUrl} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}{p.channel === 'TIKTOK' && <span className="tag tt">TikTok</span>}</td>
+            <td className="small">{p.externalId}</td><td>{p.isActive ? 'Đang kết nối' : 'Đã ngắt'}</td>
             <td className="nowrap">
-              <button className="link" onClick={() => api(`/pages/${p.id}/subscribe`, { method: 'POST' }).then(() => setMsg('Đã đăng ký lại webhook ✓')).catch((x) => setMsg(x.message))}>Đăng ký lại webhook</button>{' '}
+              {p.channel !== 'TIKTOK' && <button className="link" onClick={() => api(`/pages/${p.id}/subscribe`, { method: 'POST' }).then(() => setMsg('Đã đăng ký lại webhook ✓')).catch((x) => setMsg(x.message))}>Đăng ký lại webhook</button>}{' '}
               {p.isActive && <button className="link danger" onClick={() => confirm('Ngắt kết nối fanpage này?') && api(`/pages/${p.id}`, { method: 'DELETE' }).then(load)}>Ngắt</button>}
             </td>
           </tr>
         ))}</tbody>
       </table>
+      <TikTokAccounts onDone={load} />
       <ZaloAccounts />
     </>
   );

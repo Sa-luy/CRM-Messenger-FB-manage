@@ -40,10 +40,12 @@ export interface CommentEvent {
   parentId?: string;
   fromId?: string;
   fromName?: string;
+  /** FR-9.3 — picture of the commenter when the channel gives it with the comment (TikTok; temporary URL) */
+  fromAvatar?: string;
   text?: string;
   photo?: string;
-  /** what Meta tells about the post (permalink, promotion…) */
-  post?: { permalinkUrl?: string; isPublished?: boolean; promotionStatus?: string; statusType?: string };
+  /** what the channel tells about the post (permalink, promotion…); TikTok also gives the caption and thumbnail */
+  post?: { permalinkUrl?: string; isPublished?: boolean; promotionStatus?: string; statusType?: string; text?: string; image?: string };
   synced?: boolean;
   timestamp: number;
 }

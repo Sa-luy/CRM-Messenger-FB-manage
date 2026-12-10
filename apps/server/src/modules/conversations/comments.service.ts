@@ -14,7 +14,7 @@ import { GraphClient, GraphError } from '../channels/facebook/graph.client';
 import { PagesService } from '../pages/pages.service';
 import { MediaService } from '../media/media.service';
 import { SettingsService } from '../settings/settings.service';
-import { tiktokCommentCall } from '../channels/tiktok/tiktok.adapter';
+import { TikTokApi } from '../channels/tiktok/tiktok.api';
 import { findPhones } from '../leads/extractors/phone.extractor';
 import { ConversationsService } from './conversations.service';
 import { InboundService } from './inbound.service';
@@ -70,6 +70,7 @@ export class CommentsService {
     private readonly inbound: InboundService,
     private readonly conversations: ConversationsService,
     private readonly events: EventEmitter2,
+    private readonly tiktok: TikTokApi,
   ) {}
 
   /** Sequential, like messages, so a thread keeps its order. */
@@ -101,7 +102,7 @@ export class CommentsService {
     if (e.fromId && e.fromId === page.externalId) return this.onPageComment(page, e);
     if (!e.fromId) return this.log.warn(`comment ${e.commentId} without author — the page token needs pages_read_user_content`);
 
-    const contact = await this.contact(page, e.fromId, e.fromName);
+    const contact = await this.contact(page, e.fromId, e.fromName, e.fromAvatar);
     const post = await this.post(page, e.postId, e.post);
     const at = e.synced ? new Date(e.timestamp) : new Date();
     let conv = await this.convs.findOne({ where: { contactId: contact.id, type: 'COMMENT', postId: e.postId } });
@@ -142,7 +143,7 @@ export class CommentsService {
     const fail = (what: string) => (err: Error) =>
       addSystemMessage(this.messages, this.events, conv.id, `⚠️ Không ${what} được: ${err.message}`).then(() => undefined);
     // once per commenter and post, so a customer writing three comments gets one message
-    if (s.privateReply && !conv.privateRepliedAt) {
+    if (s.privateReply && !conv.privateRepliedAt && page.channel === 'MESSENGER') { // FR-9.3 TikTok has no private reply
       await this.privateReply(page, conv, msg, fillName(s.privateText, contact.name), null).catch((err) => this.privateFailed(conv, err, 0));
     }
     if (!reason && s.publicReply && !conv.publicRepliedAt) await this.publicReply(page, conv, msg, fillName(s.publicText, contact.name), null).catch(fail('tự trả lời bình luận'));
@@ -230,8 +231,8 @@ export class CommentsService {
 
   /** Public answer under the comment (replying to an answer goes into the same Facebook thread). */
   async publicReply(page: Page, conv: Conversation, target: Message, text: string, actor: AuthUser | null) {
-    const r = page.channel === 'TIKTOK' // FR-9.3 TikTok comments (API pending approval: prototype)
-      ? await tiktokCommentCall('reply')
+    const r = page.channel === 'TIKTOK' // FR-9.3 — TikTok replies are one level deep: answer under the top-level comment
+      ? await this.tiktok.reply(page, conv.postId!, target.parentExternalId ?? target.externalId!, text)
       : await this.graph.request<{ id: string }>('POST', `${target.externalId}/comments`, await this.pages.token(page.id), { message: text });
     const who = { senderType: actor ? 'AGENT' as const : 'BOT' as const, senderUserId: actor?.id ?? null, senderName: actor ? actor.name : `${page.name} (tự động)` };
     const echo = await this.messages.findOneBy({ externalId: r.id }); // the feed webhook may have been faster
@@ -253,7 +254,7 @@ export class CommentsService {
   }
 
   async setHidden(page: Page, conv: Conversation, msg: Message, hidden: boolean, actor: AuthUser | null, reason = '') {
-    if (page.channel === 'TIKTOK') await tiktokCommentCall('hide'); // FR-9.3 (API pending approval: prototype)
+    if (page.channel === 'TIKTOK') await this.tiktok.hide(page, conv.postId!, msg.externalId!, hidden); // FR-9.3
     else await this.graph.request('POST', `${msg.externalId}`, await this.pages.token(page.id), { is_hidden: hidden });
     await this.messages.update({ id: msg.id }, { hidden });
     this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: msg.id });
@@ -269,7 +270,7 @@ export class CommentsService {
         const conv = await this.pageThread(page, e.postId);
         const m = await this.messages.save(this.messages.create({
           conversationId: conv.id, externalId: e.commentId, direction: 'OUT', senderType: 'AGENT',
-          senderName: `${page.name} (Facebook)`, text: e.text ?? null, status: 'SENT', ...(e.synced ? { createdAt: new Date(e.timestamp) } : {}),
+          senderName: `${page.name} (${page.channel === 'TIKTOK' ? 'TikTok' : 'Facebook'})`, text: e.text ?? null, status: 'SENT', ...(e.synced ? { createdAt: new Date(e.timestamp) } : {}),
         })).catch(() => null);
         if (m) this.events.emit(Events.MESSAGE_CREATED, { conversationId: conv.id, messageId: m.id });
       }
@@ -277,7 +278,7 @@ export class CommentsService {
     }
     const m = await this.messages.save(this.messages.create({
       conversationId: parent.conversationId, externalId: e.commentId, direction: 'OUT', senderType: 'AGENT',
-      senderName: `${page.name} (Facebook)`, text: e.text ?? null, status: 'SENT', parentExternalId: e.parentId ?? null,
+      senderName: `${page.name} (${page.channel === 'TIKTOK' ? 'TikTok' : 'Facebook'})`, text: e.text ?? null, status: 'SENT', parentExternalId: e.parentId ?? null,
     })).catch(() => null); // our own reply, saved by publicReply in the meantime
     if (!m) return;
     await this.convs.update({ id: parent.conversationId }, { lastMessageAt: new Date(), lastMessagePreview: `💬 ${preview(e.text)}`, lastMessageFromPage: true, awaitingReply: false });
@@ -303,7 +304,7 @@ export class CommentsService {
     }));
   }
 
-  private async contact(page: Page, fromId: string, fromName?: string) {
+  private async contact(page: Page, fromId: string, fromName?: string, avatar?: string) {
     const externalId = commenterId(fromId);
     let c = await this.contacts.findOneBy({ pageId: page.id, externalId });
     if (c) {
@@ -312,6 +313,10 @@ export class CommentsService {
     }
     c = this.contacts.create({ pageId: page.id, channel: page.channel, externalId, name: fromName ?? 'Người bình luận' });
     try {
+      if (page.channel === 'TIKTOK') { // FR-9.3 — TikTok sends the commenter's picture with the comment
+        if (avatar) c.avatarUrl = (await this.media.ingestRemote(avatar, 'image', 'avatar.jpg')).url;
+        return this.contacts.save(c).catch(async () => (await this.contacts.findOneBy({ pageId: page.id, externalId }))!);
+      }
       const token = await this.pages.token(page.id);
       const p = await this.graph.request<{ data?: { url?: string; is_silhouette?: boolean } }>('GET', `${fromId}/picture?redirect=false&type=normal`, token);
       if (p.data?.url && !p.data.is_silhouette) c.avatarUrl = (await this.media.ingestRemote(p.data.url, 'image', 'avatar.jpg')).url;
@@ -323,6 +328,7 @@ export class CommentsService {
   private async post(page: Page, postId: string, hint?: CommentEvent['post']): Promise<PostInfo> {
     const hit = this.postCache.get(postId);
     if (hit && Date.now() - hit.at < POST_TTL) return hit.info;
+    if (page.channel === 'TIKTOK') return this.tiktokPost(page, postId, hint); // FR-9.3
     const token = await this.pages.token(page.id);
     type P = { message?: string; full_picture?: string; permalink_url?: string; is_published?: boolean; promotion_status?: string };
     const p: P = await this.graph.request<P>('GET', `${postId}?fields=message,full_picture,permalink_url,is_published,promotion_status`, token)
@@ -337,6 +343,19 @@ export class CommentsService {
       url: p.permalink_url ?? hint?.permalinkUrl ?? `https://www.facebook.com/${postId}`,
     };
     this.postCache.set(postId, { at: Date.now(), info });
+    return info;
+  }
+
+  /** FR-9.3 — caption / thumbnail / link of a TikTok video (from the comment sync, else asked to TikTok). */
+  private async tiktokPost(page: Page, videoId: string, hint?: CommentEvent['post']): Promise<PostInfo> {
+    let h = hint;
+    if (!h?.text && !h?.image) {
+      const v = await this.tiktok.video(page, videoId).catch(() => null);
+      h = v ? { permalinkUrl: v.share_url, text: v.caption, image: v.thumbnail_url } : h;
+    }
+    const image = h?.image ? await this.media.ingestRemote(h.image, 'image', 'video.jpg').then((m) => m.url).catch(() => null) : null;
+    const info: PostInfo = { text: h?.text?.slice(0, 2000) ?? null, image, isAd: false, url: h?.permalinkUrl ?? `https://www.tiktok.com/video/${videoId}` };
+    this.postCache.set(videoId, { at: Date.now(), info });
     return info;
   }
 
