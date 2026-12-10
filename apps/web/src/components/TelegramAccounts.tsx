@@ -49,6 +49,7 @@ export function MyTelegram() {
         <b> chỉ bạn thấy và trả lời</b> (quản trị viên cũng không xem được). Chat riêng và các nhóm không chọn không vào hệ thống.
         Tin Telegram không phải khách hàng nên không vào “Tất cả tin nhắn” và không tạo khách tiềm năng.
       </div>
+      <TelegramGuide open={!rows.length} />
 
       {rows.length > 0 && (
         <table className="table zalo-table">
@@ -104,6 +105,40 @@ export function MyTelegram() {
       )}
       {error && <div className="error small">{error}</div>}
     </div>
+  );
+}
+
+/** spec: FR-9.5 — step-by-step guide for a sale linking their own Telegram (open by default until they have linked one). */
+function TelegramGuide({ open }: { open: boolean }) {
+  return (
+    <details className="guide" open={open}>
+      <summary>📖 Hướng dẫn từng bước kết nối Telegram (bấm để mở)</summary>
+      <h5>Chuẩn bị</h5>
+      <ul>
+        <li>Điện thoại có ứng dụng Telegram đang đăng nhập <b>đúng số điện thoại</b> bạn sẽ nhập.</li>
+        <li>Nếu Telegram của bạn có bật <b>Xác minh 2 bước</b> (Telegram → Cài đặt → Quyền riêng tư và bảo mật → Xác minh 2 bước), hãy nhớ mật khẩu đó.</li>
+      </ul>
+      <h5>Các bước</h5>
+      <ol>
+        <li>Nhập số điện thoại Telegram vào ô bên dưới (vd <code>0912 345 678</code> hoặc <code>+84912345678</code>) → bấm <b>Kết nối Telegram</b>.</li>
+        <li>Mở Telegram trên điện thoại: có tin nhắn từ tài khoản <b>Telegram</b> (dấu tích xanh) chứa <b>mã đăng nhập 5 số</b>.
+          Nhập mã vào ô <i>Mã 5 số</i> → bấm <b>Xác nhận</b>.</li>
+        <li>Nếu có bật xác minh 2 bước: nhập <b>mật khẩu Telegram</b> → bấm <b>Đăng nhập</b>. Hệ thống không lưu mật khẩu này.</li>
+        <li>Bảng <b>Chọn nhóm</b> hiện ra: tích các <b>nhóm công việc</b> muốn xem trong hộp thư → bấm <b>Lưu</b>.
+          Muốn đổi lúc nào cũng được: bấm <b>Chọn nhóm</b> ở dòng tài khoản.</li>
+        <li>Vào <b>Hộp thư → tab Telegram</b>: tin của các nhóm đã chọn hiện ở đây. Bạn trả lời ngay trong hộp thư, tin gửi đi bằng tên Telegram của bạn.</li>
+      </ol>
+      <h5>Lưu ý</h5>
+      <ul>
+        <li><b>Không gửi mã đăng nhập cho bất kỳ ai</b> — chỉ nhập mã ở trang này. Quản lý hay hệ thống không bao giờ hỏi mã của bạn.</li>
+        <li>Sau khi kết nối, Telegram báo có <b>đăng nhập mới</b> từ thiết bị “Hộp thư Fanpage” — đó là hệ thống. <b>Đừng đăng xuất thiết bị này</b>
+          (Telegram → Cài đặt → Thiết bị), nếu không hộp thư sẽ mất kết nối và bạn phải kết nối lại.</li>
+        <li>Chỉ <b>bạn</b> thấy tin Telegram của mình, quản lý không đọc được. Chat riêng và các nhóm không chọn không vào hệ thống.</li>
+        <li>Không thấy mã: kiểm tra đúng số, chờ 1–2 phút, bấm <b>Huỷ</b> rồi làm lại. Báo “chờ … giây”: Telegram tạm khoá vì thử nhiều lần, đợi hết thời gian rồi thử lại.</li>
+        <li>Báo <i>“Super Admin chưa cài Telegram API”</i>: nhờ quản lý cài trước ở Quản trị.</li>
+        <li>Đổi máy, đổi số hoặc nghỉ việc: bấm <b>Gỡ</b> để đăng xuất phiên của hệ thống khỏi Telegram.</li>
+      </ul>
+    </details>
   );
 }
 
