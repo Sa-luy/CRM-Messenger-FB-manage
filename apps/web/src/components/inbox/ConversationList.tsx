@@ -1,4 +1,5 @@
 import { isAdmin } from '../../types';
+import { StaffAvatar } from '../StaffAvatar';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, Filter } from '../../store/store';
 import { Avatar, channelBadgeKey, timeShort } from '../../util';
@@ -74,7 +75,7 @@ export default function ConversationList() {
                 {c.negative && <span className="tag neg" title={`Từ khoá: ${c.negative.words}`}>⚠️ Tiêu cực</span>}
                 {c.status === 'DONE' && <span className="tag">Đã xong</span>}
                 {/* FR-2.2 — the sale's own chats need no name chip; others' (admin view) still show it */}
-                {c.assignee && c.assignee.id !== s.me?.id && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}>{c.assignee.givenName ?? c.assignee.name}</span>}
+                {c.assignee && c.assignee.id !== s.me?.id && <span className="tag assignee" title={`Phụ trách: ${c.assignee.name}`}><StaffAvatar id={c.assignee.id} name={c.assignee.name} size={14} />{c.assignee.givenName ?? c.assignee.name}</span>}
                 {c.adId && <span className="tag ad" title={`Trả lời quảng cáo: ${c.adTitle ?? ''} · ad_id ${c.adId}`}>QC</span>}
                 {(() => {
                   // the ad chip above already says "QC"

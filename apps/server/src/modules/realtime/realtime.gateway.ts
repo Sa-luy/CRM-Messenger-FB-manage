@@ -6,7 +6,8 @@ import {
 } from '@nestjs/websockets';
 import type { Namespace, Socket } from 'socket.io';
 import { Repository } from 'typeorm';
-import { Conversation, Message } from '../../database/entities';
+import { Conversation, Message, StaffMessage } from '../../database/entities';
+import { membersOf } from '../staff-chat/staff-chat.service';
 import { AuthUser, isAdmin } from '../../common/auth.decorators';
 import { ConversationUpdatedEvent, Events, MessageCreatedEvent } from '../../common/events';
 import { AuthService } from '../auth/auth.service';
@@ -117,6 +118,24 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   @OnEvent(Events.PRESENCE_CHANGED)
   onPresence(e: { userId: string; status: string }) {
     this.server?.emit('presence.update', e);
+  }
+
+  /** spec: FR-6.15 — staff chat: the team channel to everyone, a 1-1 message to its two people. */
+  @OnEvent(Events.STAFF_MESSAGE)
+  onStaffMessage(m: StaffMessage) {
+    const members = membersOf(m.channel);
+    (members ? this.server?.to(members.map((id) => `user:${id}`)) : this.server?.to('everyone'))?.emit('staff.message', m);
+  }
+
+  @OnEvent(Events.STAFF_READ)
+  onStaffRead(e: { userId: string; channel: string }) {
+    this.server?.to(`user:${e.userId}`).emit('staff.read', e);
+  }
+
+  /** FR-6.14 — a name / profile picture changed: every client refreshes its staff list. */
+  @OnEvent(Events.USER_UPDATED)
+  onUserUpdated(e: { userId: string }) {
+    this.server?.emit('staff.update', e);
   }
 
   @OnEvent(Events.LEAD_EXTRACTION_UPDATED, { async: true })

@@ -2,13 +2,21 @@ import { create } from 'zustand';
 import { api, auth, qs } from '../api/client';
 import { connectSocket, disconnectSocket } from '../api/socket';
 import { notify, notifyUrgent } from '../notify';
-import { type AgentStatus, type AppAlert, type Conversation, type Counts, type Label, type Message, type PresenceRow, type QuickReply, type User, isAdmin } from '../types';
+import { type AgentStatus, type AppAlert, type Conversation, type Counts, type Label, type Message, type PresenceRow, type QuickReply, type StaffMessage, type User, isAdmin } from '../types';
 
 export type Tab = 'all' | 'messenger' | 'instagram' | 'tiktok' | 'zalo' | 'fb_comments' | 'ig_comments' | 'tt_comments';
 export type Filter = '' | 'unread' | 'starred' | 'ad' | 'mine' | 'queue' | 'done' | 'archived' | 'spam';
 
 interface State {
   me: User | null;
+  /** FR-6.14 — every account (names + profile pictures), for staff avatars everywhere. */
+  users: User[];
+  refreshUsers(): Promise<void>;
+  /** FR-6.15 — staff chat: unread total (menu badge) and the chat open on screen right now ('team' / user id). */
+  staffUnread: number;
+  staffOpen: string | null;
+  setStaffOpen(w: string | null): void;
+  loadStaffUnread(): Promise<void>;
   myStatus: AgentStatus;
   presence: PresenceRow[];
   labels: Label[];
@@ -86,7 +94,18 @@ function matchesView(c: Conversation, v: Pick<State, 'tab' | 'filter' | 'labelId
 }
 
 export const useStore = create<State>((set, get) => ({
-  me: null, myStatus: 'OFFLINE', presence: [], labels: [], quickReplies: [],
+  me: null, myStatus: 'OFFLINE', presence: [],
+  users: [], staffUnread: 0, staffOpen: null,
+  async refreshUsers() {
+    const users = await api<User[]>('/users');
+    const me = users.find((u) => u.id === get().me?.id);
+    set({ users, ...(me ? { me } : {}) });
+  },
+  setStaffOpen(w) { set({ staffOpen: w }); },
+  async loadStaffUnread() {
+    const r = await api<{ total: number }>('/staff-chat/unread').catch(() => null);
+    if (r) set({ staffUnread: r.total });
+  }, labels: [], quickReplies: [],
   tab: 'all', filter: '', labelId: '', assigneeId: '', q: '',
   conversations: [], nextCursor: null, loadingList: false, counts: null,
   selectedId: null, messages: {}, leadVersion: {}, sideOpen: false,
@@ -122,12 +141,25 @@ export const useStore = create<State>((set, get) => ({
   async bootstrap() {
     const me = await api<User & { status: AgentStatus }>('/me');
     const users = await api<User[]>('/users');
-    set({ me: users.find((u) => u.id === me.id) ?? (me as User), myStatus: me.status });
+    set({ users, me: users.find((u) => u.id === me.id) ?? (me as User), myStatus: me.status });
     await get().refreshCatalog();
     const s = connectSocket();
     const bumpComment = (conversationId: string, isComment: boolean) =>
       set({ commentEvent: { n: get().commentEvent.n + 1, conversationId, isComment } });
-    s.on('connect', () => { get().loadConversations(); get().loadCounts(); api<PresenceRow[]>('/presence').then((presence) => set({ presence })); });
+    s.on('connect', () => { get().loadConversations(); get().loadCounts(); get().loadStaffUnread(); api<PresenceRow[]>('/presence').then((presence) => set({ presence })); });
+    // FR-6.14 — someone changed their name / picture
+    s.on('staff.update', () => { get().refreshUsers().catch(() => undefined); api<PresenceRow[]>('/presence').then((presence) => set({ presence })); });
+    // FR-6.15 — staff chat: badge + sound unless that chat is open and visible (the chat page marks it read itself)
+    s.on('staff.message', (m: StaffMessage) => {
+      const me = get().me;
+      if (!me || m.senderId === me.id) return;
+      const withId = m.channel === 'team' ? 'team' : m.channel.split(':').slice(1).find((id) => id !== me.id)!;
+      if (get().staffOpen === withId && !document.hidden) return;
+      set({ staffUnread: get().staffUnread + 1 });
+      const from = get().users.find((u) => u.id === m.senderId)?.name ?? 'Đồng nghiệp';
+      notify(m.channel === 'team' ? `${from} · Kênh chung` : `${from} nhắn bạn`, m.text ?? '[Tệp đính kèm]', () => { location.href = `/team-chat/${withId}`; });
+    });
+    s.on('staff.read', () => get().loadStaffUnread());
     s.on('presence.update', (e: { userId: string; status: AgentStatus }) => {
       if (e.userId === get().me?.id) set({ myStatus: e.status });
       api<PresenceRow[]>('/presence').then((presence) => set({ presence }));

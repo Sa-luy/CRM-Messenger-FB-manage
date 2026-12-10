@@ -33,6 +33,8 @@ export class User {
   /** Profile: linked Facebook account (app-scoped user id) for "Đăng nhập bằng Facebook". */
   @Column({ type: 'varchar', nullable: true, unique: true }) facebookId: string | null;
   @Column({ type: 'varchar', nullable: true }) facebookName: string | null;
+  /** spec: FR-6.14 — profile picture chosen by the user (a /api/media/... url). null = letter avatar. */
+  @Column({ type: 'varchar', nullable: true }) avatarUrl: string | null;
   /** spec: FR-6.13 — personal UI settings (theme, font, menu, notifications, composer). Loaded only by /me/profile/preferences. */
   @Column({ type: 'simple-json', nullable: true, select: false }) preferences: Record<string, any> | null;
   @CreateDateColumn() createdAt: Date;

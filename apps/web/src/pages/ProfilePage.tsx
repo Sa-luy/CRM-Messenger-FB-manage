@@ -1,15 +1,32 @@
 import ZaloAccounts from '../components/ZaloAccounts';
 import { ROLE_LABEL, type Role } from '../types';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Avatar } from '../util';
 import { api, auth } from '../api/client';
 import { useStore } from '../store/store';
 
 interface Profile {
-  id: string; name: string; email: string; role: Role;
+  id: string; name: string; email: string; role: Role; avatarUrl: string | null;
   telegramChatId: string; telegramEnabled: boolean; telegramReady: boolean; telegramBot: string;
   facebookLinked: boolean; facebookName: string;
 }
 type Note = { ok: boolean; text: string } | null;
+
+/** spec: FR-6.14 — the picked photo is cropped to its centre square and shrunk to 256×256 JPEG in the browser before upload. */
+const AVATAR_PX = 256;
+const AVATAR_MAX_INPUT = 15 * 1024 * 1024;
+async function squareAvatar(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('Không đọc được ảnh này')); i.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas'); c.width = c.height = AVATAR_PX;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, AVATAR_PX, AVATAR_PX); // transparent PNG → white, not black
+    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_PX, AVATAR_PX);
+    return await new Promise<Blob>((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error('Không xử lý được ảnh'))), 'image/jpeg', 0.88));
+  } finally { URL.revokeObjectURL(url); }
+}
 const NoteLine = ({ n }: { n: Note }) => (n ? <div className={`small ${n.ok ? 'ok-text' : 'error'}`}>{n.text}</div> : null);
 
 /** "Hồ sơ cá nhân" — every user: own info, Telegram alerts, Facebook link, password. */
@@ -19,7 +36,10 @@ export default function ProfilePage() {
   const [form, setForm] = useState({ name: '', email: '', telegramChatId: '', telegramEnabled: false });
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [show, setShow] = useState(false);
-  const [note, setNote] = useState<{ info?: Note; fb?: Note; pw?: Note }>({});
+  const [note, setNote] = useState<{ info?: Note; fb?: Note; pw?: Note; av?: Note }>({});
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const refreshUsers = useStore((s) => s.refreshUsers);
 
   const load = (r: Profile) => { setP(r); setForm({ name: r.name, email: r.email, telegramChatId: r.telegramChatId, telegramEnabled: r.telegramEnabled }); };
   useEffect(() => {
@@ -38,6 +58,30 @@ export default function ProfilePage() {
       auth.set(r.token); load(r.profile); bootstrap().catch(() => undefined);
       setNote({ info: { ok: true, text: 'Đã lưu thay đổi ✓' } });
     } catch (x: any) { setNote({ info: { ok: false, text: x.message } }); }
+  }
+  async function pickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f || !p) return;
+    if (!f.type.startsWith('image/')) return setNote({ av: { ok: false, text: 'Chỉ chọn được tệp ảnh (JPG, PNG, WEBP…)' } });
+    if (f.size > AVATAR_MAX_INPUT) return setNote({ av: { ok: false, text: 'Ảnh quá lớn (tối đa 15 MB)' } });
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', await squareAvatar(f), 'avatar.jpg');
+      const r = await api<{ avatarUrl: string }>('/me/profile/avatar', { method: 'POST', body: fd });
+      setP({ ...p, avatarUrl: r.avatarUrl }); refreshUsers().catch(() => undefined);
+      setNote({ av: { ok: true, text: 'Đã cập nhật ảnh đại diện ✓' } });
+    } catch (x: any) { setNote({ av: { ok: false, text: x.message } }); }
+    finally { setBusy(false); }
+  }
+  async function removeAvatar() {
+    if (!p || !confirm('Gỡ ảnh đại diện? Sẽ hiện lại chữ cái đầu tên.')) return;
+    try {
+      await api('/me/profile/avatar', { method: 'DELETE' });
+      setP({ ...p, avatarUrl: null }); refreshUsers().catch(() => undefined);
+      setNote({ av: { ok: true, text: 'Đã gỡ ảnh đại diện.' } });
+    } catch (x: any) { setNote({ av: { ok: false, text: x.message } }); }
   }
   async function testTelegram() {
     try {
@@ -69,8 +113,20 @@ export default function ProfilePage() {
   return (
     <div className="profile">
       <div className="profile-head">
-        <span className="profile-avatar">{(p.name || '?').slice(0, 1).toUpperCase()}</span>
-        <div><h3>Hồ sơ cá nhân</h3><div className="muted small">{ROLE_LABEL[p.role]} · Quản lý thông tin, mật khẩu và liên kết Facebook của bạn</div></div>
+        {/* spec: FR-6.14 — click the avatar to upload your own picture */}
+        <button type="button" className="profile-avatar-btn" disabled={busy} title="Đổi ảnh đại diện" onClick={() => fileRef.current?.click()}>
+          <Avatar name={p.name} url={p.avatarUrl} size={64} />
+          <span className="cam" aria-hidden>📷</span>
+        </button>
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickAvatar} />
+        <div>
+          <h3>Hồ sơ cá nhân</h3><div className="muted small">{ROLE_LABEL[p.role]} · Quản lý thông tin, mật khẩu và liên kết Facebook của bạn</div>
+          <div className="av-actions small">
+            <button type="button" className="link" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? 'Đang tải ảnh…' : p.avatarUrl ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}</button>
+            {p.avatarUrl && <button type="button" className="link danger" disabled={busy} onClick={removeAvatar}>Gỡ ảnh</button>}
+          </div>
+          <NoteLine n={note.av ?? null} />
+        </div>
       </div>
 
       <form className="card profile-card" onSubmit={saveInfo}>

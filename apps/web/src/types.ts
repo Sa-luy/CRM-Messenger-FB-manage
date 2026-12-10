@@ -4,7 +4,9 @@ export const isAdmin = (u?: { role?: string } | null) => u?.role === 'ADMIN' || 
 export const isSuper = (u?: { role?: string } | null) => u?.role === 'SUPER_ADMIN';
 export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: 'Super Admin', ADMIN: 'Quản trị viên', AGENT: 'Nhân viên' };
 export type AgentStatus = 'ONLINE' | 'BUSY' | 'AWAY' | 'OFFLINE';
-export interface User { id: string; name: string; familyName?: string | null; givenName?: string | null; email: string; role: Role; maxConcurrent: number; isActive: boolean; status: AgentStatus; autoAssign?: boolean | null }
+export interface User { id: string; name: string; familyName?: string | null; givenName?: string | null; email: string; role: Role; maxConcurrent: number; isActive: boolean; status: AgentStatus; autoAssign?: boolean | null;
+  /** FR-6.14 — profile picture (/api/media/…), null = letter avatar */
+  avatarUrl?: string | null }
 export interface Label { id: string; name: string; color: string; system?: boolean }
 export interface Attachment { type: 'image' | 'video' | 'audio' | 'file'; url: string; mime?: string; name?: string; size?: number }
 export interface Contact { id: string; name: string; avatarUrl: string | null; phone: string | null; address: string | null; externalId: string; lastAssigneeId: string | null; createdAt: string }
@@ -29,7 +31,7 @@ export interface Message {
   /** comments (FR-1.8) */
   hidden?: boolean; privateReplied?: boolean; deleted?: boolean;
 }
-export interface PresenceRow { id: string; name: string; role: Role; status: AgentStatus; open: number; max: number; pending?: number;
+export interface PresenceRow { id: string; name: string; role: Role; avatarUrl?: string | null; status: AgentStatus; open: number; max: number; pending?: number;
   /** FR-4.12 — load as the current routing mode counts it, e.g. "3/20 chưa trả lời" (module 2) or "4/5" */
   load?: { n: number; cap: number; label: string } }
 /** address = province only; addressDetail = số nhà/thôn/xã… */
@@ -64,4 +66,11 @@ export interface PostDetail {
   post: { id: string; pageId: string; pageName: string; channel?: Conversation['channel']; text: string | null; image: string | null; url: string; isAd: boolean;
     reactions: number | null; comments: number | null; createdAt: string | null };
   conversationIds: string[]; unread: number; comments: CommentNode[];
+}
+
+/** FR-6.15 — internal staff chat. channel = 'team' or 'dm:<idA>:<idB>'. */
+export interface StaffMessage { id: string; channel: string; senderId: string; text: string | null; attachments: Attachment[] | null; createdAt: string }
+export interface StaffChannelRow {
+  channel: string; unread: number; last: { text: string | null; senderId: string; at: string; hasFiles: boolean } | null;
+  user?: { id: string; name: string; role: Role; avatarUrl: string | null; status: AgentStatus };
 }

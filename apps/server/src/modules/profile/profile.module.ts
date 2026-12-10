@@ -1,4 +1,8 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, Patch, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Module, Patch, Post, Put, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Events } from '../../common/events';
+import { MediaService } from '../media/media.service';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsEmail, IsOptional, IsString, Length, MaxLength } from 'class-validator';
@@ -15,6 +19,9 @@ class ProfileDto {
   @IsOptional() @IsString() @MaxLength(64) telegramChatId?: string;
   @IsOptional() @IsBoolean() telegramEnabled?: boolean;
 }
+const AVATAR_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
 class PasswordDto {
   @IsString() current: string;
   @IsString() @Length(6, 128) next: string;
@@ -27,12 +34,14 @@ export class ProfileService {
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly auth: AuthService,
     private readonly telegram: TelegramService,
+    private readonly media: MediaService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async get(id: string) {
     const u = await this.users.findOneByOrFail({ id });
     return {
-      id: u.id, name: u.name, email: u.email, role: u.role,
+      id: u.id, name: u.name, email: u.email, role: u.role, avatarUrl: u.avatarUrl ?? null,
       telegramChatId: u.telegramChatId ?? '', telegramEnabled: u.telegramEnabled,
       telegramReady: this.telegram.status().set, telegramBot: this.telegram.status().botName,
       facebookLinked: !!u.facebookId, facebookName: u.facebookName ?? '',
@@ -55,6 +64,7 @@ export class ProfileService {
     }
     if (dto.telegramEnabled !== undefined) patch.telegramEnabled = dto.telegramEnabled;
     if (Object.keys(patch).length) await this.users.update({ id }, patch);
+    if (patch.name !== undefined) this.events.emit(Events.USER_UPDATED, { userId: id });
     const u = await this.users.findOneByOrFail({ id });
     return { profile: await this.get(id), token: this.auth.issue(u) };
   }
@@ -80,6 +90,29 @@ export class ProfileService {
     return { ok: true };
   }
 
+  /** spec: FR-6.14 — own profile picture. The browser crops it square and shrinks it; the server only checks type and size. */
+  async setAvatar(id: string, file?: { buffer: Buffer; mimetype: string; size: number }) {
+    if (!file?.buffer?.length) throw new BadRequestException('Chưa chọn ảnh');
+    if (!AVATAR_MIME.includes(file.mimetype)) throw new BadRequestException('Chỉ nhận ảnh JPG, PNG, WEBP hoặc GIF');
+    if (file.size > AVATAR_MAX_BYTES) throw new BadRequestException('Ảnh quá lớn (tối đa 2 MB)');
+    const u = await this.users.findOneByOrFail({ id });
+    const att = await this.media.save(file.buffer, file.mimetype, `avatar-${id}.${file.mimetype.split('/')[1]}`);
+    await this.users.update({ id }, { avatarUrl: att.url });
+    await this.media.remove(u.avatarUrl);
+    this.events.emit(Events.USER_UPDATED, { userId: id });
+    return { avatarUrl: att.url };
+  }
+
+  async removeAvatar(id: string) {
+    const u = await this.users.findOneByOrFail({ id });
+    if (u.avatarUrl) {
+      await this.users.update({ id }, { avatarUrl: null });
+      await this.media.remove(u.avatarUrl);
+      this.events.emit(Events.USER_UPDATED, { userId: id });
+    }
+    return { avatarUrl: null };
+  }
+
   async testTelegram(id: string) {
     const u = await this.users.findOneByOrFail({ id });
     if (!u.telegramChatId) throw new BadRequestException('Chưa nhập Telegram Group ID');
@@ -99,6 +132,10 @@ export class ProfileController {
   @Get('preferences') getPreferences(@CurrentUser() me: AuthUser) { return this.svc.getPreferences(me.id); }
   // raw object body (no DTO): ValidationPipe skips plain Object, the service checks shape and size
   @Put('preferences') setPreferences(@CurrentUser() me: AuthUser, @Body() body: object) { return this.svc.setPreferences(me.id, body); }
+  // spec: FR-6.14 — every role sets its own picture
+  @Post('avatar') @HttpCode(200) @UseInterceptors(FileInterceptor('file', { limits: { fileSize: AVATAR_MAX_BYTES } }))
+  setAvatar(@CurrentUser() me: AuthUser, @UploadedFile() file: { buffer: Buffer; mimetype: string; size: number }) { return this.svc.setAvatar(me.id, file); }
+  @Delete('avatar') removeAvatar(@CurrentUser() me: AuthUser) { return this.svc.removeAvatar(me.id); }
   @Post('telegram/test') @HttpCode(200) testTelegram(@CurrentUser() me: AuthUser) { return this.svc.testTelegram(me.id); }
 }
 

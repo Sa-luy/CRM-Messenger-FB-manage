@@ -582,3 +582,49 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4p
 .greet-stats div { background: var(--blue-soft); border-radius: 12px; padding: 10px 16px; min-width: 110px; }
 .greet-stats b { display: block; font-size: 22px; color: var(--blue); }
 .greet-stats span { font-size: 12px; color: var(--text2); }
+
+/* FR-6.14 — staff avatars (profile pictures) */
+.staff-av { position: relative; display: inline-block; flex: none; }
+.staff-av .avatar { vertical-align: top; }
+.staff-dot { position: absolute; right: -1px; bottom: -1px; width: 30%; height: 30%; min-width: 9px; min-height: 9px; border-radius: 50%; border: 2px solid var(--card); }
+.staff-name { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.tag.assignee { display: inline-flex; align-items: center; gap: 3px; }
+.profile-avatar-btn { position: relative; border: none; padding: 0; background: none; cursor: pointer; border-radius: 50%; flex: none; }
+.profile-avatar-btn .cam { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); border: 1px solid var(--line-soft); display: grid; place-items: center; font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.profile-avatar-btn:hover .avatar { filter: brightness(.9); }
+.profile-avatar-btn:disabled { cursor: progress; opacity: .7; }
+.profile-head .av-actions { display: flex; gap: 10px; margin-top: 4px; }
+
+/* FR-6.15 — Chat nội bộ */
+.team-chat { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 130px); min-height: 420px; overflow: hidden; padding: 0; }
+.tc-list { border-right: 1px solid var(--line-soft); overflow-y: auto; display: flex; flex-direction: column; }
+.tc-search { padding: 12px; } .tc-search input { width: 100%; }
+.tc-section { padding: 8px 14px 4px; text-transform: uppercase; letter-spacing: .03em; font-size: 11px; }
+.tc-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: none; background: none; text-align: left; cursor: pointer; color: var(--text); width: 100%; font: inherit; }
+.tc-row:hover { background: var(--hover); } .tc-row.on { background: var(--hover); box-shadow: inset 3px 0 0 var(--blue); }
+.tc-row.off .tc-meta b { font-weight: 500; color: var(--text2); }
+.tc-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tc-meta > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+.tc-side .badge { margin-left: 0; }
+.tc-team-ic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: var(--on-accent); flex: none; }
+.tc-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tc-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.tc-back { display: none; font-size: 22px; }
+.tc-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 3px; }
+.tc-msg { display: flex; gap: 8px; } .tc-msg.first { margin-top: 8px; }
+.tc-msg.out { justify-content: flex-end; }
+.tc-msg.out .msg-col { align-items: flex-end; }
+.tc-msg.out .bubble { background: var(--blue); color: var(--on-accent); }
+.tc-av { width: 30px; flex: none; }
+.tc-older { align-self: center; margin-bottom: 8px; }
+.tc-empty { margin: auto; text-align: center; padding: 20px; }
+.tc-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 14px 0; }
+.tc-composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.tc-composer textarea { flex: 1; resize: none; min-height: 38px; max-height: 140px; field-sizing: content; }
+@media (max-width: 768px) {
+  .team-chat { grid-template-columns: 1fr; height: calc(100vh - 110px); }
+  .team-chat.has-active .tc-list { display: none; }
+  .team-chat:not(.has-active) .tc-chat { display: none; }
+  .tc-back { display: inline-grid; }
+}

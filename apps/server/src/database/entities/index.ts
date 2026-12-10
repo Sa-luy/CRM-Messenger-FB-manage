@@ -9,6 +9,7 @@ export * from './lead.entity';
 export * from './agent-stat.entity';
 export * from './rating.entity';
 export * from './alert.entity';
+export * from './staff-chat.entity';
 
 import { User } from './user.entity';
 import { Page } from './page.entity';
@@ -21,5 +22,6 @@ import { Lead } from './lead.entity';
 import { AgentDailyStat } from './agent-stat.entity';
 import { RatingCriterion, RatingScore } from './rating.entity';
 import { Alert, DailyReport } from './alert.entity';
+import { StaffChatRead, StaffMessage } from './staff-chat.entity';
 
-export const ALL_ENTITIES = [User, Page, Contact, Conversation, Message, Label, Note, QuickReply, Setting, AuditLog, LeadExtraction, Lead, AgentDailyStat, RatingCriterion, RatingScore, Alert, DailyReport];
+export const ALL_ENTITIES = [User, Page, Contact, Conversation, Message, Label, Note, QuickReply, Setting, AuditLog, LeadExtraction, Lead, AgentDailyStat, RatingCriterion, RatingScore, Alert, DailyReport, StaffMessage, StaffChatRead];

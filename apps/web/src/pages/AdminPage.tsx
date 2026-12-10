@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StaffName } from '../components/StaffAvatar';
 import { api, mediaUrl } from '../api/client';
 import { useStore } from '../store/store';
 import { type Label, type Page, type PresenceRow, type User, type Role, isSuper } from '../types';
@@ -114,7 +115,7 @@ function Agents() {
               ? <><td><input value={edit.familyName} placeholder="Họ" onChange={(e) => setEdit({ ...edit, familyName: e.target.value })} /></td>
                   <td><input value={edit.givenName} placeholder="Tên" style={{ width: 90 }} onChange={(e) => setEdit({ ...edit, givenName: e.target.value })} /></td>
                   <td><input type="email" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></td></>
-              : <><td>{namesOf(u).familyName}</td><td><b>{namesOf(u).givenName}</b></td><td>{u.email}</td></>}
+              : <><td>{namesOf(u).familyName}</td><td className="nowrap"><StaffName id={u.id} name={namesOf(u).givenName} size={26} bold /></td><td>{u.email}</td></>}
             <td className="nowrap">{(() => { const p = live(u.id); const st = workState(p, cap); return <><span className="dot" style={{ background: st.color }} /> {st.label}</>; })()}
               {u.isActive && <select className="mini-select" value="" title="Quản trị đặt trạng thái cho nhân viên" onChange={(e) => e.target.value && setStatusFor(u.id, e.target.value)}>
                 <option value="">Đặt…</option><option value="ONLINE">Đang có mặt</option><option value="BUSY">Bận</option><option value="AWAY">Vắng mặt</option><option value="OFFLINE">Offline</option>

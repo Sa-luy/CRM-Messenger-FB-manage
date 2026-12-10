@@ -62,6 +62,12 @@ export class MediaService {
     return abs;
   }
 
+  /** Best-effort delete of a stored file (e.g. a replaced profile picture). */
+  async remove(url: string | null | undefined) {
+    if (!url?.startsWith('/api/media/')) return;
+    await fs.unlink(this.resolve(url.replace(/^\/api\/media\//, ''))).catch(() => undefined);
+  }
+
   async read(url: string): Promise<Buffer> {
     return fs.readFile(this.resolve(url.replace(/^\/api\/media\//, '')));
   }

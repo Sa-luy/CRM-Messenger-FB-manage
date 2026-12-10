@@ -2,7 +2,7 @@ import { mediaUrl } from '../../api/client';
 import type { Attachment, Message } from '../../types';
 import { dateTime } from '../../util';
 
-function AttachmentView({ a }: { a: Attachment }) {
+export function AttachmentView({ a }: { a: Attachment }) {
   const src = mediaUrl(a.url);
   switch (a.type) {
     case 'image': return <a href={src} target="_blank" rel="noreferrer"><img className="att-img" src={src} alt={a.name} loading="lazy" /></a>;

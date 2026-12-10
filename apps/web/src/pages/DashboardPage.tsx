@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StaffName } from '../components/StaffAvatar';
 import { api } from '../api/client';
 import { STATUS_COLOR, STATUS_LABEL } from '../util';
 
@@ -33,7 +34,7 @@ export default function DashboardPage() {
         <tbody>
           {d.agents.map((a) => (
             <tr key={a.id}>
-              <td>{a.name}</td>
+              <td><StaffName id={a.id} name={a.name} size={24} /></td>
               <td><span className="dot" style={{ background: STATUS_COLOR[a.status] }} /> {STATUS_LABEL[a.status]}</td>
               <td>{a.open}/{a.max}</td><td>{a.leadsToday}</td>
             </tr>

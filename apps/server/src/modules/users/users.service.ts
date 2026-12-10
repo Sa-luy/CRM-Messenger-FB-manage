@@ -101,6 +101,7 @@ export class UsersService implements OnModuleInit {
         this.events.emit(Events.USER_LOCKED, { userId: id });
       }
     }
+    this.events.emit(Events.USER_UPDATED, { userId: id }); // FR-6.14 — staff lists / avatars refresh
     await this.audit.log(actorId, 'user.update', 'user', id, { ...input, password: input.password ? '***' : undefined });
     return this.get(id);
   }

@@ -17,6 +17,9 @@ export const Events = {
   COMMENT_RECEIVED: 'comment.received', // customer comment stored (FR-1.8)  { conversationId, messageId }
   ZALO_STATUS: 'zalo.status', // FR-9.4 a personal Zalo session went up/down { pageId, name, ownerUserId, connected, note }
   CONVERSATION_ERASED: 'conversation.erased', // FR-2.18 a customer's data was deleted { conversationIds }
+  USER_UPDATED: 'user.updated', // FR-6.14 { userId } — profile picture / name changed: clients refresh the staff list
+  STAFF_MESSAGE: 'staff.message', // FR-6.15 internal staff chat message stored  StaffMessage entity
+  STAFF_READ: 'staff.read', // FR-6.15 { userId, channel } — the user read a staff chat (their other tabs clear the badge)
   USER_LOCKED: 'user.locked', // { userId } — account locked by an admin: drop its sockets
 } as const;
 

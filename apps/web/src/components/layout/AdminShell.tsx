@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { StaffAvatar } from '../StaffAvatar';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useStore } from '../../store/store';
 import { STATUS_COLOR, STATUS_LABEL } from '../../util';
-import { Avatar } from '../../util';
 import { Icon } from './Icon';
 import { AlertBell } from '../AlertCenter';
 import { type AgentStatus, type User, isAdmin, isSuper, ROLE_LABEL } from '../../types';
@@ -13,6 +13,7 @@ export interface MenuItem { to: string; label: string; icon: string; admin?: boo
 const ITEMS: MenuItem[] = [
   { to: '/dashboard', label: 'Tổng quan', icon: 'grid', admin: true },
   { to: '/inbox', label: 'Hội thoại', icon: 'chat' },
+  { to: '/team-chat', label: 'Chat nội bộ', icon: 'message' }, // FR-6.15 — every role
   { to: '/reports', label: 'Thống kê', icon: 'chart', admin: true },
   { to: '/leads', label: 'Khách tiềm năng', icon: 'leads' },
   { to: '/rating', label: 'Chấm điểm', icon: 'star' },
@@ -52,7 +53,7 @@ function useLogo() {
 
 /** The left menu, shared by admin pages and the inbox's slide-out drawer (FR-6.5). */
 export function SideNav({ onClose }: { onClose: () => void }) {
-  const { me, logout, counts } = useStore();
+  const { me, logout, counts, staffUnread } = useStore();
   const logoOk = useLogo();
   const prefs = usePrefs((s) => s.prefs);
   const items = menuFor(me, prefs);
@@ -69,12 +70,13 @@ export function SideNav({ onClose }: { onClose: () => void }) {
             <NavLink key={i.to} to={i.to} onClick={onClose}>
               <Icon name={i.icon} /> <span>{i.label}</span>
               {i.to === '/inbox' && !!counts?.all && <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b>}
+              {i.to === '/team-chat' && !!staffUnread && <b className="badge">{staffUnread > 9 ? '9+' : staffUnread}</b>}
             </NavLink>
           ))}
         </nav>
         <div className="sb-foot">
           <div className="sb-me">
-            <Avatar name={me?.name} size={34} />
+            <StaffAvatar id={me?.id} name={me?.name} size={34} />
             <div><b>{me?.name}</b><span>{ROLE_LABEL[me?.role ?? 'AGENT']}</span></div>
           </div>
           <button className="sb-logout" onClick={logout}><Icon name="logout" /> Đăng xuất</button>

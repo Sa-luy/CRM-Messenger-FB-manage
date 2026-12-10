@@ -149,7 +149,7 @@ export class PresenceService {
     return users.map((u) => {
       const open = counts.get(u.id) ?? 0, waiting = pending.get(u.id) ?? 0;
       return {
-        id: u.id, name: u.name, role: u.role, status: this.effective(u), open, max: u.maxConcurrent, autoAssign: receivesAutoAssign(u),
+        id: u.id, name: u.name, role: u.role, avatarUrl: u.avatarUrl ?? null, status: this.effective(u), open, max: u.maxConcurrent, autoAssign: receivesAutoAssign(u),
         pending: waiting,
         load: moduleCap !== null
           ? { n: waiting, cap: moduleCap, label: `${waiting}/${moduleCap} chưa trả lời` }

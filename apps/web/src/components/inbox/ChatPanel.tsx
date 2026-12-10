@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StaffName } from '../StaffAvatar';
 import { api, mediaUrl } from '../../api/client';
 import { useStore } from '../../store/store';
 import { Avatar, timeShort } from '../../util';
@@ -86,7 +87,7 @@ export default function ChatPanel({ id }: { id: string }) {
           <div className="name">{conv.contact?.name}</div>
           {isComment ? <div className="muted small">Bình luận trên {conv.post?.isAd ? 'bài quảng cáo' : 'bài viết'} · trả lời ở đây sẽ hiện công khai dưới bình luận</div>
             /* spec: FR-4.6 — only admins pick who handles a chat; a sale just sees who has it */
-            : !isAdmin(me) ? <div className="muted small">Phụ trách: {isMine ? 'bạn' : conv.assignee?.name ?? 'chưa giao'}</div> : <select className="assign" value={conv.assigneeId ?? ''} disabled={!canWrite}
+            : !isAdmin(me) ? <div className="muted small">Phụ trách: {isMine ? 'bạn' : conv.assignee ? <StaffName id={conv.assignee.id} name={conv.assignee.name} size={16} /> : 'chưa giao'}</div> : <select className="assign" value={conv.assigneeId ?? ''} disabled={!canWrite}
             onChange={(e) => e.target.value === me?.id && !conv.assigneeId ? act('claim') : act('assign', { userId: e.target.value })}>
             <option value="" disabled>Chỉ định cuộc trò chuyện này</option>
             {presence.filter((p) => p.status !== 'OFFLINE' || p.id === conv.assigneeId).map((p) => (

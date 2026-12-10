@@ -1,4 +1,5 @@
 import { isAdmin } from '../types';
+import { StaffName } from '../components/StaffAvatar';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -88,7 +89,7 @@ function BoardView({ admin }: { admin: boolean }) {
               {b.rows.map((r) => (
                 <tr key={r.userId}>
                   <td><b>#{r.rank}</b></td>
-                  <td className="nowrap"><b>{r.name}</b>{r.missingManual > 0 && admin && <div className="small warn-text">Chưa chấm {r.missingManual} mục</div>}</td>
+                  <td className="nowrap"><StaffName id={r.userId} name={r.name} size={24} bold />{r.missingManual > 0 && admin && <div className="small warn-text">Chưa chấm {r.missingManual} mục</div>}</td>
                   {b.criteria.map((c) => {
                     const cell = r.cells[c.id];
                     if (c.kind === 'AUTO') {

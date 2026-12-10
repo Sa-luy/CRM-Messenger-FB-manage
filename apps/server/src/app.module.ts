@@ -32,6 +32,7 @@ import { ProfileModule } from './modules/profile/profile.module';
 import { NotifyModule } from './modules/notify/telegram';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { DailyReportModule } from './modules/daily-report/daily-report.module';
+import { StaffChatModule } from './modules/staff-chat/staff-chat.module';
 
 @Module({
   imports: [
@@ -54,7 +55,7 @@ import { DailyReportModule } from './modules/daily-report/daily-report.module';
     AuthModule, AuditModule, SettingsModule, MediaModule, ChannelsCoreModule, GraphModule,
     // features
     UsersModule, PagesModule, LabelsModule, QuickRepliesModule, PresenceModule, RoutingModule,
-    ConversationsModule, FacebookModule, ZaloModule, TikTokModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule,
+    ConversationsModule, FacebookModule, ZaloModule, TikTokModule, LeadsModule, RealtimeModule, StatsModule, NotifyModule, AlertsModule, DailyReportModule, ProfileModule, StaffChatModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

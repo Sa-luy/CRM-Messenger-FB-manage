@@ -75,6 +75,8 @@ Trạng thái: `[x]` xong · `[ ]` chưa · `[~]` một phần. Mỗi task ghi s
 
 - [x] T9.2 Vai trò Super Admin (Fanpage, Meta App, CRM, Telegram, tài khoản admin); Admin chỉ quản lý nhân viên — FR-6.12
 - [x] T9.3 Trang Cài đặt cá nhân: theme (46) + chế độ tối + phông + cỡ chữ tin nhắn + lời chào/thành tích, menu ẩn/hiện/sắp xếp, âm báo/thông báo máy tính, phím gửi tin; lưu theo tài khoản (localStorage + `/me/profile/preferences`) — FR-6.13
+- [x] T9.4 Ảnh đại diện nhân viên: tải lên/cắt vuông/gỡ ở Hồ sơ cá nhân, hiện ở menu, bảng nhân viên, người phụ trách, báo cáo — FR-6.14
+- [x] T9.5 Chat nội bộ: kênh chung + chat 1-1, trạng thái online, realtime, lịch sử DB, badge chưa đọc trên menu, âm báo theo cài đặt — FR-6.15
 
 ## Backlog (Phase 2+)
 - [x] B7 Zalo cá nhân qua QR (apps/zalo-bridge + kênh ZALO, giữ hội thoại ở sale chủ số, cảnh báo mất kết nối) — FR-9.4

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StaffName } from '../StaffAvatar';
 import { api } from '../../api/client';
 import { useStore } from '../../store/store';
 import { Avatar, PUSH_LABEL, crmLabel, crmTitle, dateTime } from '../../util';
@@ -77,7 +78,7 @@ Lưu ý: ${r.leadsSent} khách tiềm năng đã gửi sang CRM / Google Sheet t
           <div className="name">{conv.contact?.name}</div>
           <div className="muted small">{conv.page?.name} · {conv.channel === 'ZALO' ? 'Zalo cá nhân' : conv.channel === 'TIKTOK' ? 'TikTok' : 'Messenger'}</div>
           <div className="muted small">Bắt đầu: {dateTime(conv.createdAt)}</div>
-          <div className="muted small">Phụ trách: <b>{conv.assignee?.name ?? 'Chưa giao'}</b></div>
+          <div className="muted small">Phụ trách: {conv.assignee ? <StaffName id={conv.assignee.id} name={conv.assignee.name} size={18} bold /> : <b>Chưa giao</b>}</div>
         </div>
       </section>
 

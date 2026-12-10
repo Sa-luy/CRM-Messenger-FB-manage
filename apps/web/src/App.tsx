@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StaffAvatar } from './components/StaffAvatar';
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { auth } from './api/client';
 import { useStore } from './store/store';
@@ -14,6 +15,7 @@ import ProfilePage from './pages/ProfilePage';
 import RatingPage from './pages/RatingPage';
 import QuickRepliesPage from './pages/QuickRepliesPage';
 import SettingsPage from './pages/SettingsPage';
+import TeamChatPage from './pages/TeamChatPage';
 import { usePrefs } from './prefs/prefs';
 import AdminShell, { SideNav } from './components/layout/AdminShell';
 import { Icon } from './components/layout/Icon';
@@ -21,7 +23,7 @@ import { AlertBell, AlertToasts } from './components/AlertCenter';
 import { type AgentStatus, isAdmin, isSuper } from './types';
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { me, myStatus, setStatus, logout, counts, selectedId } = useStore();
+  const { me, myStatus, setStatus, logout, counts, selectedId, staffUnread } = useStore();
   const path = useLocation().pathname;
   const inChat = !!selectedId && path.startsWith('/inbox');
   const [menu, setMenu] = useState(false);
@@ -40,6 +42,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="nav">
           <NavLink to="/inbox">Hộp thư{counts?.all ? <b className="badge">{counts.all > 9 ? '9+' : counts.all}</b> : null}</NavLink>
+          <NavLink to="/team-chat">Chat nội bộ{staffUnread ? <b className="badge">{staffUnread > 9 ? '9+' : staffUnread}</b> : null}</NavLink>
           <NavLink to="/leads">Khách tiềm năng</NavLink>
           {isAdmin(me) && <NavLink to="/dashboard">Tổng quan</NavLink>}
           {isAdmin(me) && <NavLink to="/admin/agents">Quản trị</NavLink>}
@@ -52,7 +55,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               {(['ONLINE', 'BUSY', 'AWAY'] as const).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
           </label>
-          <NavLink to="/profile" className="me" title="Hồ sơ cá nhân">{me?.name}</NavLink>
+          <NavLink to="/profile" className="me" title="Hồ sơ cá nhân"><StaffAvatar id={me?.id} name={me?.name} size={24} /> {me?.name}</NavLink>
           <button className="btn ghost logout" onClick={logout} title="Đăng xuất"><span className="logout-ic">⎋</span><span className="logout-tx">Đăng xuất</span></button>
         </div>
       </header>
@@ -98,6 +101,7 @@ export default function App() {
       <Route path="/admin/replies" element={<Navigate to="/replies" replace />} />
       <Route path="/rating" element={<AdminShell title="Chấm điểm nhân viên"><RatingPage /></AdminShell>} />
       <Route path="/profile" element={<AdminShell title="Hồ sơ cá nhân"><ProfilePage /></AdminShell>} />
+      <Route path="/team-chat/:with?" element={<AdminShell title="Chat nội bộ"><TeamChatPage /></AdminShell>} />
       <Route path="/settings" element={<AdminShell title="Cài đặt"><SettingsPage /></AdminShell>} />
       {admin && <Route path="/dashboard" element={<AdminShell title="Tổng quan hôm nay"><DashboardPage /></AdminShell>} />}
       {admin && <Route path="/reports" element={<AdminShell title="Thống kê & Báo cáo"><ReportsPage /></AdminShell>} />}

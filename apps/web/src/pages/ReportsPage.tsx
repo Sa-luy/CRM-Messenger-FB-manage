@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { StaffAvatar } from '../components/StaffAvatar';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { Avatar, STATUS_COLOR, STATUS_LABEL } from '../util';
+import { STATUS_COLOR, STATUS_LABEL } from '../util';
 import { Icon } from '../components/layout/Icon';
 import { LineChart } from '../components/charts/LineChart';
 import { ColumnChart, HBarList, SplitBar } from '../components/charts/BarCharts';
@@ -38,8 +39,8 @@ function Panel({ title, sub, children, right }: { title: string; sub?: string; c
   );
 }
 
-function Person({ name, role }: { name: string; role?: string }) {
-  return <span className="person"><Avatar name={name} size={30} /><span><b>{name}</b>{role && <em>{roleLabel(role)}</em>}</span></span>;
+function Person({ id, name, role }: { id?: string; name: string; role?: string }) {
+  return <span className="person"><StaffAvatar id={id} name={name} size={30} /><span><b>{name}</b>{role && <em>{roleLabel(role)}</em>}</span></span>;
 }
 
 // ---------- shared filter bar (tabs 2–4) ----------
@@ -127,7 +128,7 @@ function Overview() {
               <thead><tr><th>Nhân viên</th><th>Trạng thái</th><th>Hội thoại phụ trách</th><th>Đã xong</th><th>Khách tiềm năng</th><th>Phản hồi đầu TB</th><th>Điểm</th></tr></thead>
               <tbody>{d.team.map((a) => (
                 <tr key={a.id}>
-                  <td><Person name={a.name} /></td>
+                  <td><Person id={a.id} name={a.name} /></td>
                   <td className="nowrap"><span className="dot" style={{ background: STATUS_COLOR[a.status] }} /> {STATUS_LABEL[a.status]} · {a.open}/{a.max}</td>
                   <td><b>{a.conversations}</b></td><td>{a.closed}</td><td>{a.leads}</td><td>{dur(a.avgFirstResponseSec)}</td><td>{a.score}</td>
                 </tr>
@@ -169,7 +170,7 @@ function AgentsTab({ f, users }: { f: Filter; users: User[] }) {
           <thead><tr><th>Nhân viên</th><th>Tin nhắn</th><th>Được giao</th><th>Đã giải quyết</th><th>Tỷ lệ xử lý</th><th>Phản hồi TB</th></tr></thead>
           <tbody>{cols.length ? cols.map((a) => (
             <tr key={a.id}>
-              <td><Person name={a.name} role={a.role} /></td>
+              <td><Person id={a.id} name={a.name} role={a.role} /></td>
               <td><b>{a.messages}</b></td><td>{a.assigned}</td><td>{a.resolved}</td>
               <td>{a.resolveRate === null ? '—' : <span className={`rate ${a.resolveRate >= 50 ? 'good' : ''}`}>{a.resolveRate}%</span>}</td>
               <td>{dur(a.avgReplySeconds)}</td>
@@ -229,7 +230,7 @@ function OnlineTab({ f }: { f: Filter }) {
         <thead><tr><th>Nhân viên</th><th>Tổng online</th><th>Số ngày hoạt động</th><th>TB mỗi ngày</th><th>Khung giờ chính</th></tr></thead>
         <tbody>{d.agents.length ? d.agents.map((a) => (
           <tr key={a.id}>
-            <td><Person name={a.name} role={a.role} /></td>
+            <td><Person id={a.id} name={a.name} role={a.role} /></td>
             <td><b>{dur(a.onlineSeconds)}</b></td><td>{a.activeDays}</td><td>{dur(a.avgPerDaySeconds)}</td>
             <td>{a.peakHour === null ? '—' : <span className="rate warm">{String(a.peakHour).padStart(2, '0')}h</span>}</td>
           </tr>

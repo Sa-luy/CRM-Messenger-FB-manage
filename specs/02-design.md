@@ -61,7 +61,10 @@ apps/web/src
 
 ```
 User(id, name, email, passwordHash, role[SUPER_ADMIN|ADMIN|AGENT], maxConcurrent, isActive,
-     status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl, preferences?(json, FR-6.13, select:false), createdAt)
+     status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl?(FR-6.14), preferences?(json, FR-6.13, select:false), createdAt)
+
+StaffMessage(id, channel['team'|'dm:<idA>:<idB>' sorted], senderId, text?, attachments?(json), createdAt)   idx(channel, createdAt)  (FR-6.15)
+StaffChatRead(userId+channel PK, lastReadAt)    unread = tin của người khác có createdAt > lastReadAt
 
 Page(id, channel[MESSENGER|INSTAGRAM], externalId(page id), name, pictureUrl,
      accessTokenEnc, isActive, createdAt)
@@ -177,7 +180,7 @@ LeadPushWorker: mỗi 10s lấy lead PENDING có nextAttemptAt ≤ now
 
 ### 4.6 Realtime (FR-2.15, FR-2.16)
 Socket.IO namespace `/inbox`, auth JWT. Phòng: `user:<id>`, `admins`, `queue`.
-Server → client: `conversation.upsert`, `message.new`, `message.status`, `conversation.assigned`, `lead.extraction`, `lead.created`, `presence.update`.
+Server → client: `conversation.upsert`, `message.new`, `message.status`, `conversation.assigned`, `lead.extraction`, `lead.created`, `presence.update`, `staff.message` (kênh chung → phòng `everyone`, chat 1-1 → `user:<a>` + `user:<b>`), `staff.read` (→ `user:<id>`, các tab khác xoá badge), `staff.update` (tên/ảnh nhân viên đổi → tải lại `/users`) (FR-6.14, FR-6.15).
 Client → server: `presence:set {status}`, `typing {conversationId}` (→ `sender_action=typing_on`, throttle 5s).
 Quy tắc phát: sự kiện của conv gửi tới `user:<assigneeId>` + `admins` (+ `queue` nếu QUEUED và setting cho phép).
 
@@ -205,6 +208,9 @@ Quy tắc phát: sự kiện của conv gửi tới `user:<assigneeId>` + `admin
 | GET `/stats/overview` | dashboard | admin |
 | GET `/stats/me/today` | lời chào: hội thoại đã trả lời, tin đã gửi, lead hôm nay của chính mình (FR-6.13) | auth |
 | GET/PUT `/me/profile/preferences {preferences}` | cài đặt cá nhân (object ≤ 8 KB, server không diễn giải) (FR-6.13) | auth (của mình) |
+| POST `/me/profile/avatar` (multipart `file`), DELETE `/me/profile/avatar` | ảnh đại diện của mình: JPG/PNG/WEBP/GIF ≤ 2 MB, phát `user.updated` (FR-6.14) | auth (của mình) |
+| GET `/staff-chat`, GET `/staff-chat/unread` | danh sách kênh (kênh chung + từng đồng nghiệp: trạng thái, tin cuối, chưa đọc) / tổng chưa đọc (FR-6.15) | auth |
+| GET/POST `/staff-chat/:with/messages?before` (multipart `text`, `files`), POST `/staff-chat/:with/read` | `:with` = `team` hoặc id đồng nghiệp; lịch sử 50 tin, gửi, đánh dấu đã đọc (FR-6.15) | auth (chat 1-1: chỉ hai người) |
 | GET/POST `/webhooks/facebook` | webhook Meta | chữ ký |
 | GET `/media/:file` | file media (token qua query `t=` hoặc header) | auth |
 
@@ -253,6 +259,10 @@ Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZAL
 - `prefs/themes.ts` — danh mục theme: mỗi theme chỉ khai báo accent, accent2 và (theme tối) bg/card; `themeVars()` suy ra `--blue`, `--blue-dark`, `--blue-soft`, `--on-accent` (chữ trắng/đen theo tương phản), `--bg`, `--app-bg`, `--card`, `--text`, `--text2`, `--muted`, `--line`, `--line-soft`, `--hover`, `--in-bubble`. `styles.css` chỉ dùng các biến này cho nền/viền/chữ chung (màu trạng thái như pill/cảnh báo giữ màu riêng).
 - Menu: `menuFor(me, prefs)` trong `AdminShell` lọc theo vai trò **trước** rồi mới sắp theo `menuOrder` / bỏ `menuHidden` — người dùng không thể thêm mục vượt quyền; route vẫn được chặn như cũ.
 - Thông báo: `notify()` kiểm `prefs.sound` / `prefs.desktop`; `notifyUrgent()` (FR-4.16) không đổi. Soạn tin: `isSendKey()` / `keyHint()` trong `Composer.tsx`, dùng cả ở `PostPanel`.
+
+## 10c. Ảnh đại diện & Chat nội bộ (FR-6.14, FR-6.15)
+- Ảnh: `ProfilePage` cắt vuông + thu 256×256 JPEG bằng canvas rồi POST `/me/profile/avatar`; `ProfileService.setAvatar` lưu qua `MediaService.save`, xoá file cũ (`MediaService.remove`), emit `Events.USER_UPDATED` → gateway phát `staff.update`. Web: store giữ `users` (từ `/users`); `components/StaffAvatar.tsx` (`StaffAvatar`, `StaffName`) tra ảnh theo id nên mọi trang dùng cùng một ảnh, không cần thêm trường vào từng API báo cáo.
+- Chat nội bộ: module `modules/staff-chat` (`StaffChatService`: `resolve`, `overview`, `history`, `send`, `markRead`; `canAccess` / `membersOf` / `dmKey`). Gửi tin → emit `Events.STAFF_MESSAGE`, đọc → `Events.STAFF_READ`; `RealtimeGateway` có `@OnEvent` chuyển tiếp tới socket (NFR-2). Web: `pages/TeamChatPage.tsx` (`/team-chat/:with?`), store `staffUnread` + `staffOpen` (chat đang mở không kêu/không tăng badge), âm báo qua `notify()` nên tôn trọng Cài đặt › Thông báo.
 
 ## 11. Điểm mở rộng
 | Muốn thêm | Làm gì |
