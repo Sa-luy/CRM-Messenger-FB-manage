@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api/client';
+import { api, mediaUrl } from '../api/client';
 import { useStore } from '../store/store';
 import { type Label, type Page, type PresenceRow, type User, type Role, isSuper } from '../types';
 import { STATUS_COLOR } from '../util';
@@ -267,7 +267,7 @@ function FacebookConnect({ onDone }: { onDone: () => void }) {
           <table className="table"><tbody>{found.map((p) => (
             <tr key={p.id}>
               <td><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} /></td>
-              <td className="row gap">{p.pictureUrl && <img src={p.pictureUrl} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}</td>
+              <td className="row gap">{p.pictureUrl && <img src={mediaUrl(p.pictureUrl)} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}</td>
               <td className="muted small">{p.id}</td>
               <td className="small">{p.connected ? 'Đã kết nối (chọn để làm mới token)' : !p.canMessage ? '⚠ Không có quyền nhắn tin' : ''}</td>
             </tr>
@@ -311,7 +311,7 @@ function Pages() {
         <thead><tr><th>Fanpage / tài khoản</th><th>ID</th><th>Trạng thái</th><th></th></tr></thead>
         <tbody>{pages.map((p) => (
           <tr key={p.id}>
-            <td className="row gap">{p.pictureUrl && <img src={p.pictureUrl} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}{p.channel === 'TIKTOK' && <span className="tag tt">TikTok</span>}</td>
+            <td className="row gap">{p.pictureUrl && <img src={mediaUrl(p.pictureUrl)} width={28} height={28} style={{ borderRadius: 14 }} />}{p.name}{p.channel === 'TIKTOK' && <span className="tag tt">TikTok</span>}</td>
             <td className="small">{p.externalId}</td><td>{p.isActive ? 'Đang kết nối' : 'Đã ngắt'}</td>
             <td className="nowrap">
               {p.channel !== 'TIKTOK' && <button className="link" onClick={() => api(`/pages/${p.id}/subscribe`, { method: 'POST' }).then(() => setMsg('Đã đăng ký lại webhook ✓')).catch((x) => setMsg(x.message))}>Đăng ký lại webhook</button>}{' '}
