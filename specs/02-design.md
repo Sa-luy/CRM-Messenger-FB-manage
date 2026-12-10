@@ -61,7 +61,7 @@ apps/web/src
 
 ```
 User(id, name, email, passwordHash, role[SUPER_ADMIN|ADMIN|AGENT], maxConcurrent, isActive,
-     status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl, createdAt)
+     status[ONLINE|BUSY|AWAY|OFFLINE], lastAssignedAt, avatarUrl, preferences?(json, FR-6.13, select:false), createdAt)
 
 Page(id, channel[MESSENGER|INSTAGRAM], externalId(page id), name, pictureUrl,
      accessTokenEnc, isActive, createdAt)
@@ -203,6 +203,8 @@ Quy tắc phát: sự kiện của conv gửi tới `user:<assigneeId>` + `admin
 | GET `/leads?…`, GET `/leads/export.csv`, POST `/leads`, PATCH `/leads/:id`, POST `/leads/:id/push` | lead | auth (agent: lead của mình) |
 | GET/PUT `/settings` | cấu hình | admin |
 | GET `/stats/overview` | dashboard | admin |
+| GET `/stats/me/today` | lời chào: hội thoại đã trả lời, tin đã gửi, lead hôm nay của chính mình (FR-6.13) | auth |
+| GET/PUT `/me/profile/preferences {preferences}` | cài đặt cá nhân (object ≤ 8 KB, server không diễn giải) (FR-6.13) | auth (của mình) |
 | GET/POST `/webhooks/facebook` | webhook Meta | chữ ký |
 | GET `/media/:file` | file media (token qua query `t=` hoặc header) | auth |
 
@@ -245,6 +247,12 @@ Bridge: `ZALO_SERVER_URL, ZALO_BRIDGE_PORT(3100), ZALO_DATA_DIR(/data/zalo), ZAL
 - `signature.spec.ts`: chữ ký đúng/sai/thiếu.
 - `phone/address/need extractor.spec.ts`: bộ câu tiếng Việt thực tế.
 - `least-load.strategy.spec.ts` + `routing.service.spec.ts`: sticky, hoà, đầy tải, hàng đợi.
+
+## 10b. Cài đặt cá nhân & theme (FR-6.13)
+- `apps/web/src/prefs/prefs.ts` — store zustand `usePrefs` (`Prefs`: lang, font, dark, msgSize, greeting, theme, menuOrder, menuHidden, sound, desktop, sendKey, quickLike, spellcheck). Lưu localStorage `inbox.prefs.<userId>` (+ `inbox.prefs.last` để áp ngay từ màn hình đăng nhập, không chớp) và PUT `/me/profile/preferences` (debounce 600 ms); khi đăng nhập `loadFor(userId)` lấy bản trên server (nếu server chưa có thì đẩy bản trên máy lên). `applyPrefs()` ghi biến CSS lên `<html>`, class `dark`, `color-scheme`, `--font` (font Google chỉ tải khi được chọn), `--msg-size`.
+- `prefs/themes.ts` — danh mục theme: mỗi theme chỉ khai báo accent, accent2 và (theme tối) bg/card; `themeVars()` suy ra `--blue`, `--blue-dark`, `--blue-soft`, `--on-accent` (chữ trắng/đen theo tương phản), `--bg`, `--app-bg`, `--card`, `--text`, `--text2`, `--muted`, `--line`, `--line-soft`, `--hover`, `--in-bubble`. `styles.css` chỉ dùng các biến này cho nền/viền/chữ chung (màu trạng thái như pill/cảnh báo giữ màu riêng).
+- Menu: `menuFor(me, prefs)` trong `AdminShell` lọc theo vai trò **trước** rồi mới sắp theo `menuOrder` / bỏ `menuHidden` — người dùng không thể thêm mục vượt quyền; route vẫn được chặn như cũ.
+- Thông báo: `notify()` kiểm `prefs.sound` / `prefs.desktop`; `notifyUrgent()` (FR-4.16) không đổi. Soạn tin: `isSendKey()` / `keyHint()` trong `Composer.tsx`, dùng cả ở `PostPanel`.
 
 ## 11. Điểm mở rộng
 | Muốn thêm | Làm gì |

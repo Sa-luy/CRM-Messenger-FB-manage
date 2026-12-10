@@ -62,7 +62,7 @@ export function SplitBar({ parts }: { parts: { label: string; value: number; col
   return (
     <div className="split">
       <div className="split-bar">
-        {total === 0 ? <span style={{ flex: 1, background: '#eef0f3' }} /> :
+        {total === 0 ? <span style={{ flex: 1, background: 'var(--line-soft)' }} /> :
           parts.filter((p) => p.value).map((p) => <span key={p.label} title={`${p.label}: ${p.value}`} style={{ flex: p.value, background: p.color }} />)}
       </div>
       <div className="split-legend">

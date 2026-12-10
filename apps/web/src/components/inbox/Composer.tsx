@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { getSocket } from '../../api/socket';
 import { useStore } from '../../store/store';
+import { usePrefs } from '../../prefs/prefs';
+
+/** spec: FR-6.13 — the send key the user picked in "Cài đặt › Soạn tin". */
+export function isSendKey(e: React.KeyboardEvent, mode: 'enter' | 'ctrl') {
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return false;
+  return mode === 'ctrl' ? e.ctrlKey || e.metaKey : !e.shiftKey && !e.ctrlKey && !e.metaKey;
+}
+/** Placeholders say "Enter để gửi" / "Shift+Enter xuống dòng"; reword them for Ctrl+Enter mode. */
+export const keyHint = (text: string, mode: 'enter' | 'ctrl') =>
+  mode === 'ctrl' ? text.replace('Shift+Enter xuống dòng', 'Ctrl+Enter để gửi').replace('(Enter để gửi)', '(Ctrl+Enter để gửi)') : text;
 
 const EMOJIS = ['😀', '😊', '😍', '🙏', '👍', '👌', '❤️', '🎉', '😅', '😢', '☀️', '🔋', '⚡', '🏠', '📞', '✅'];
 
@@ -12,6 +22,7 @@ export default function Composer({ conversationId, suggestion, onSuggestionUsed,
   placeholder?: string;
 }) {
   const quickReplies = useStore((s) => s.quickReplies);
+  const { sendKey, quickLike, spellcheck } = usePrefs((s) => s.prefs);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
@@ -44,11 +55,8 @@ export default function Composer({ conversationId, suggestion, onSuggestionUsed,
   }
 
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      if (matches.length) { setText(matches[0].text); return; }
-      send();
-    }
+    if (e.key === 'Enter' && !e.shiftKey && matches.length) { e.preventDefault(); setText(matches[0].text); return; }
+    if (isSendKey(e, sendKey)) { e.preventDefault(); send(); }
   }
 
   function onPaste(e: React.ClipboardEvent) {
@@ -88,7 +96,8 @@ export default function Composer({ conversationId, suggestion, onSuggestionUsed,
         )}
         <textarea
           ref={taRef} rows={2} value={text} disabled={!!disabledReason}
-          placeholder={disabledReason ?? placeholder ?? 'Trả lời trong Messenger… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)'}
+          spellCheck={spellcheck}
+          placeholder={disabledReason ?? keyHint(placeholder ?? 'Trả lời trong Messenger… (gõ / để chọn câu trả lời mẫu, Shift+Enter xuống dòng)', sendKey)}
           onChange={(e) => { setText(e.target.value); getSocket()?.emit('typing', { conversationId }); }}
           onKeyDown={onKey} onPaste={onPaste}
         />
@@ -103,8 +112,8 @@ export default function Composer({ conversationId, suggestion, onSuggestionUsed,
           </span>
           <button className="icon-btn" title="Câu trả lời mẫu" onClick={() => setText('/')}>💬</button>
           <span className="flex" />
-          {text.trim() || files.length
-            ? <button className="btn primary" disabled={sending || !!disabledReason} onClick={() => send()}>{sending ? 'Đang gửi…' : 'Gửi'}</button>
+          {text.trim() || files.length || !quickLike
+            ? <button className="btn primary" disabled={sending || !!disabledReason || (!text.trim() && !files.length)} onClick={() => send()}>{sending ? 'Đang gửi…' : 'Gửi'}</button>
             : <button className="icon-btn big" title="Gửi 👍" disabled={sending || !!disabledReason} onClick={() => send('👍')}>👍</button>}
         </div>
       </div>

@@ -7,6 +7,7 @@ import ConversationList from '../components/inbox/ConversationList';
 import ChatPanel from '../components/inbox/ChatPanel';
 import CustomerPanel from '../components/inbox/CustomerPanel';
 import PostList from '../components/inbox/PostList';
+import Greeting from '../components/Greeting';
 import PostPanel from '../components/inbox/PostPanel';
 
 const TABS: { key: Tab; label: string }[] = [
@@ -59,7 +60,7 @@ export default function InboxPage() {
           {posts ? <PostList /> : <ConversationList />}
           {posts && selectedPostId ? <PostPanel key={selectedPostId} postId={selectedPostId} />
             : selectedId ? <ChatPanel key={selectedId} id={selectedId} />
-            : <div className="empty-chat muted">{posts ? 'Chọn một bài viết' : 'Chọn một cuộc trò chuyện'}</div>}
+            : <Greeting fallback={posts ? 'Chọn một bài viết' : 'Chọn một cuộc trò chuyện'} />}
         </div>}
       </div>
       {!tiktok && selectedId && !(posts && selectedPostId) && <CustomerPanel key={selectedId} id={selectedId} />}

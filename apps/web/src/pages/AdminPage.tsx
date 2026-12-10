@@ -746,7 +746,7 @@ function Settings() {
   );
 }
 
-const TABS = { agents: ['Nhân viên', Agents], pages: ['Fanpage & Zalo', Pages], labels: ['Nhãn', Labels], settings: ['Cài đặt', Settings] } as const;
+const TABS = { agents: ['Nhân viên', Agents], pages: ['Fanpage & Zalo', Pages], labels: ['Nhãn', Labels], settings: ['Cài đặt hệ thống', Settings] } as const;
 
 export const ADMIN_TABS = TABS;
 export type AdminTab = keyof typeof TABS;

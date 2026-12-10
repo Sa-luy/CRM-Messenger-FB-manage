@@ -1,4 +1,6 @@
-// spec: FR-2.16 — browser notification + short beep
+// spec: FR-2.16 — browser notification + short beep; FR-6.13 — each user can turn either off in "Cài đặt › Thông báo"
+import { getPrefs } from './prefs/prefs';
+
 let ctx: AudioContext | null = null;
 
 export function beep() {
@@ -12,12 +14,14 @@ export function beep() {
 }
 
 export function requestNotifyPermission() {
+  if (!getPrefs().desktop) return;
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
 }
 
 export function notify(title: string, body: string, onClick?: () => void) {
-  beep();
-  if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+  const p = getPrefs();
+  if (p.sound) beep();
+  if (!p.desktop || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
   const n = new Notification(title, { body, tag: title, icon: '/icon-192.png' });
   n.onclick = () => { window.focus(); onClick?.(); n.close(); };
 }

@@ -13,6 +13,8 @@ import ReportsPage from './pages/ReportsPage';
 import ProfilePage from './pages/ProfilePage';
 import RatingPage from './pages/RatingPage';
 import QuickRepliesPage from './pages/QuickRepliesPage';
+import SettingsPage from './pages/SettingsPage';
+import { usePrefs } from './prefs/prefs';
 import AdminShell, { SideNav } from './components/layout/AdminShell';
 import { Icon } from './components/layout/Icon';
 import { AlertBell, AlertToasts } from './components/AlertCenter';
@@ -67,8 +69,12 @@ export default function App() {
   useEffect(() => {
     if (!auth.token) { setReady(true); return; }
     bootstrap().catch(() => auth.set(null)).finally(() => setReady(true));
-    requestNotifyPermission();
   }, [bootstrap]);
+
+  // FR-6.13 — this account's personal settings (theme, menu, sounds…), then ask for notifications if wanted
+  useEffect(() => {
+    if (me?.id) usePrefs.getState().loadFor(me.id).then(requestNotifyPermission);
+  }, [me?.id]);
 
   if (!ready) return <div className="center muted">Đang tải…</div>;
   if (!auth.token || !me) {
@@ -92,6 +98,7 @@ export default function App() {
       <Route path="/admin/replies" element={<Navigate to="/replies" replace />} />
       <Route path="/rating" element={<AdminShell title="Chấm điểm nhân viên"><RatingPage /></AdminShell>} />
       <Route path="/profile" element={<AdminShell title="Hồ sơ cá nhân"><ProfilePage /></AdminShell>} />
+      <Route path="/settings" element={<AdminShell title="Cài đặt"><SettingsPage /></AdminShell>} />
       {admin && <Route path="/dashboard" element={<AdminShell title="Tổng quan hôm nay"><DashboardPage /></AdminShell>} />}
       {admin && <Route path="/reports" element={<AdminShell title="Thống kê & Báo cáo"><ReportsPage /></AdminShell>} />}
       {admin && <Route path="/admin/:tab" element={<AdminSection />} />}

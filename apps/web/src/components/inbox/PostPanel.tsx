@@ -4,6 +4,8 @@ import { useStore } from '../../store/store';
 import { Avatar, dateTime } from '../../util';
 import { isAdmin, type CommentNode, type PostDetail } from '../../types';
 import { postTitle } from './PostList';
+import { isSendKey, keyHint } from './Composer';
+import { usePrefs } from '../../prefs/prefs';
 
 /** "2 giờ", "3 ngày" — like Facebook under a comment. */
 function ago(iso: string) {
@@ -18,6 +20,7 @@ function ago(iso: string) {
 function ReplyBox({ placeholder, onSend, autoFocus }: { placeholder: string; onSend: (text: string) => Promise<void>; autoFocus?: boolean }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const sendKey = usePrefs((s) => s.prefs.sendKey); // FR-6.13
   async function send() {
     if (!text.trim() || busy) return;
     setBusy(true);
@@ -25,9 +28,9 @@ function ReplyBox({ placeholder, onSend, autoFocus }: { placeholder: string; onS
   }
   return (
     <div className="reply-box">
-      <textarea rows={1} value={text} placeholder={placeholder} autoFocus={autoFocus} disabled={busy}
+      <textarea rows={1} value={text} placeholder={keyHint(placeholder, sendKey)} autoFocus={autoFocus} disabled={busy}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+        onKeyDown={(e) => { if (isSendKey(e, sendKey)) { e.preventDefault(); send(); } }} />
       <button className="btn primary sm" disabled={busy || !text.trim()} onClick={send}>{busy ? '…' : 'Gửi'}</button>
     </div>
   );

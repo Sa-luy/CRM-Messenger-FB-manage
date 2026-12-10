@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, Patch, Post, Put } from '@nestjs/common';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import { Throttle } from '@nestjs/throttler';
 import { IsBoolean, IsEmail, IsOptional, IsString, Length, MaxLength } from 'class-validator';
@@ -66,6 +66,20 @@ export class ProfileService {
     return { ok: true };
   }
 
+  /** spec: FR-6.13 — personal settings, synced across the user's devices. Opaque to the server, size-capped. */
+  async getPreferences(id: string) {
+    const u = await this.users.createQueryBuilder('u').addSelect('u.preferences').where('u.id = :id', { id }).getOneOrFail();
+    return { preferences: u.preferences ?? null };
+  }
+
+  async setPreferences(id: string, body: unknown) {
+    const prefs = (body as { preferences?: unknown })?.preferences;
+    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new BadRequestException('preferences phải là một object');
+    if (JSON.stringify(prefs).length > 8000) throw new BadRequestException('Cài đặt quá lớn');
+    await this.users.update({ id }, { preferences: prefs as Record<string, any> });
+    return { ok: true };
+  }
+
   async testTelegram(id: string) {
     const u = await this.users.findOneByOrFail({ id });
     if (!u.telegramChatId) throw new BadRequestException('Chưa nhập Telegram Group ID');
@@ -82,6 +96,9 @@ export class ProfileController {
   @Patch() update(@CurrentUser() me: AuthUser, @Body() dto: ProfileDto) { return this.svc.update(me.id, dto); }
   @Throttle({ default: { limit: 10, ttl: 60_000 } }) @Post('password') @HttpCode(200)
   password(@CurrentUser() me: AuthUser, @Body() dto: PasswordDto) { return this.svc.changePassword(me.id, dto); }
+  @Get('preferences') getPreferences(@CurrentUser() me: AuthUser) { return this.svc.getPreferences(me.id); }
+  // raw object body (no DTO): ValidationPipe skips plain Object, the service checks shape and size
+  @Put('preferences') setPreferences(@CurrentUser() me: AuthUser, @Body() body: object) { return this.svc.setPreferences(me.id, body); }
   @Post('telegram/test') @HttpCode(200) testTelegram(@CurrentUser() me: AuthUser) { return this.svc.testTelegram(me.id); }
 }
 

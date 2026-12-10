@@ -5,7 +5,7 @@ import { AgentDailyStat, AuditLog, Contact, Conversation, Lead, LeadExtraction, 
 import { RatingController, RatingService } from './rating';
 import { ScoringModule } from '../scoring/scoring.module';
 import { ReportController, ReportService } from './report';
-import { Roles } from '../../common/auth.decorators';
+import { AuthUser, CurrentUser, Roles } from '../../common/auth.decorators';
 import { PresenceModule } from '../presence/presence.module';
 import { PresenceService } from '../presence/presence.service';
 
@@ -15,8 +15,23 @@ export class StatsController {
   constructor(
     @InjectRepository(Conversation) private readonly convs: Repository<Conversation>,
     @InjectRepository(Lead) private readonly leads: Repository<Lead>,
+    @InjectRepository(Message) private readonly messages: Repository<Message>,
     private readonly presence: PresenceService,
   ) {}
+
+  /** spec: FR-6.13 — "lời chào và thành tích" on the home screen: the signed-in user's own numbers for today. */
+  @Get('me/today')
+  async myToday(@CurrentUser() me: AuthUser) {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const base = () => this.messages.createQueryBuilder('m')
+      .where('m.senderUserId = :id', { id: me.id }).andWhere("m.direction = 'OUT'").andWhere('m.createdAt >= :s', { s: start });
+    const [sent, replied, leads] = await Promise.all([
+      base().getCount(),
+      base().select('COUNT(DISTINCT m.conversationId)', 'n').getRawOne<{ n: string }>(),
+      this.leads.count({ where: { ownerId: me.id, createdAt: MoreThanOrEqual(start) } }),
+    ]);
+    return { messagesSent: sent, conversationsReplied: Number(replied?.n ?? 0), leads };
+  }
 
   @Roles('ADMIN') @Get('overview')
   async overview() {
