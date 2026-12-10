@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
+import TikTokGuide from './TikTokGuide';
 
 type TtCreds = { appId: string; authUrl: string; secretSet: boolean; secretHint: string; redirectUri: string };
 
@@ -35,6 +36,7 @@ export default function TikTokAccounts({ onDone }: { onDone: () => void }) {
   return (
     <div className="settings">
       <h4>TikTok</h4>
+      <TikTokGuide redirectUri={c.redirectUri} />
       <form className="row gap wrap" onSubmit={(e) => { e.preventDefault(); save({ appId }, 'Đã lưu App ID ✓'); }}>
         App ID
         <input style={{ flex: 1, minWidth: 260 }} placeholder="My Apps → App Detail → Basic Information" value={appId} onChange={(e) => setAppId(e.target.value)} />

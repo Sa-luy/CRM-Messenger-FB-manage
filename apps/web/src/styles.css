@@ -515,3 +515,10 @@ h2 { margin: 0 0 12px; font-size: 20px; } h3 { margin: 18px 0 8px; } h4 { margin
 .inbox-drawer.open .sidebar { transform: none; }
 .inbox-drawer .sb-close { display: inline-grid; place-items: center; }
 .inbox-drawer.open .sb-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.3); z-index: 45; }
+/* FR-9.3 — setup guides inside admin settings */
+.guide { border: 1px solid var(--line, #e5e7eb); border-radius: 8px; padding: 8px 12px; margin: 6px 0 12px; background: #fafbff; }
+.guide summary { cursor: pointer; font-weight: 600; }
+.guide h5 { margin: 14px 0 4px; font-size: 14px; }
+.guide ol, .guide ul { margin: 4px 0; padding-left: 22px; line-height: 1.6; }
+.guide li { margin: 2px 0; }
+.guide code { word-break: break-all; }
