@@ -78,7 +78,7 @@ function BoardView({ admin }: { admin: boolean }) {
                 <th>Hạng</th><th>Nhân viên</th>
                 {b.criteria.map((c) => (
                   <th key={c.id} title={c.description ?? ''}>
-                    {c.name}<div className="muted small">{c.kind === 'AUTO' ? 'Tự đo' : 'Quản lý chấm'} · /{c.maxPoints}</div>
+                    {c.name}{admin && <div className="muted small">{c.kind === 'AUTO' ? 'Tự đo' : 'Quản lý chấm'} · /{c.maxPoints}</div>}{/* staff don't see how each criterion is scored */}
                   </th>
                 ))}
                 <th>Tổng /{b.maxTotal}</th><th>Xếp loại</th>
